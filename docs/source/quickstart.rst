@@ -117,7 +117,7 @@ examples directory.
 
 .. code-block:: console
 
-    user@computer:~$ git clone git@github.com:bayer-science-for-a-better-life/paquo.git
+    user@computer:~$ git clone git@github.com:ap--/paquo.git
     user@computer:~$ cd paquo/examples
     user@computer:examples$ python prepare_resources.py
 
@@ -125,7 +125,7 @@ This will create a folder `images` and a folder `projects` with example data.
 These are required for all of the examples to run. Refer to the examples to
 quickly learn how to solve a certain problem with paquo. In case your specific
 problem does not have an example yet, feel free to open a new issue in `paquo`'s
-`issue tracker <https://github.com/bayer-science-for-a-better-life/paquo/issues>`_.
+`issue tracker <https://github.com/ap--/paquo/issues>`_.
 
 .. tip::
     If you already have a solution for a problem and think it might
@@ -214,5 +214,5 @@ We need your input! |:bow:|
 
 .. tip::
     In case you need another example for the specific thing you'd like to do, please feel free to open a new
-    issue on `paquo`'s `issue tracker <https://github.com/bayer-science-for-a-better-life/paquo/issues>`_.
+    issue on `paquo`'s `issue tracker <https://github.com/ap--/paquo/issues>`_.
     We'll try our best to help you |:+1:|

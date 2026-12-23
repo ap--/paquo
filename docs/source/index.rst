@@ -15,7 +15,7 @@ We strive to make your lives as easy as possible: If `paquo` is not pythonic,
 unintuitive, slow or if its documentation is confusing, it's a bug in
 `paquo`. Feel free to report any issues or feature requests in the issue
 tracker on
-`github <https://github.com/bayer-science-for-a-better-life/paquo>`_.
+`github <https://github.com/ap--/paquo>`_.
 
 This page hosts the documentation for version "|version|".
 

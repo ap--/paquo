@@ -3,10 +3,16 @@
 [![PyPI Version](https://img.shields.io/pypi/v/paquo)](https://pypi.org/project/paquo/)
 [![Conda (channel only)](https://img.shields.io/conda/vn/conda-forge/paquo?label=conda)](https://anaconda.org/conda-forge/paquo)
 [![Read the Docs](https://img.shields.io/readthedocs/paquo)](https://paquo.readthedocs.io)
-[![paquo ci](https://github.com/bayer-science-for-a-better-life/paquo/actions/workflows/run_pytests.yaml/badge.svg?branch=main)](https://github.com/bayer-science-for-a-better-life/paquo/actions/workflows/run_pytests.yaml)
-[![Codecov](https://img.shields.io/codecov/c/github/bayer-science-for-a-better-life/paquo)](https://codecov.io/gh/bayer-science-for-a-better-life/paquo)
-[![PyPI - Python Version](https://img.shields.io/pypi/pyversions/paquo)](https://github.com/bayer-science-for-a-better-life/paquo)
-[![GitHub issues](https://img.shields.io/github/issues/bayer-science-for-a-better-life/paquo)](https://github.com/bayer-science-for-a-better-life/paquo/issues)
+[![paquo ci](https://github.com/ap--/paquo/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ap--/paquo/actions/workflows/ci.yml)
+[![Codecov](https://img.shields.io/codecov/c/github/ap--/paquo)](https://codecov.io/gh/ap--/paquo)
+[![PyPI - Python Version](https://img.shields.io/pypi/pyversions/paquo)](https://github.com/ap--/paquo)
+[![GitHub issues](https://img.shields.io/github/issues/ap--/paquo)](https://github.com/ap--/paquo/issues)
+
+> **Note:** `paquo` development continues here at
+> [github.com/ap--/paquo](https://github.com/ap--/paquo). The original repository
+> (`bayer-science-for-a-better-life/paquo`, later `Bayer-Group/paquo`) is no longer
+> available, so links to its issues and pull requests are broken. Please open new
+> issues and pull requests in this repository.
 
 Welcome to `paquo` :wave:, a library for interacting with [QuPath](https://qupath.github.io/)
 from [Python](https://www.python.org/).
@@ -21,7 +27,7 @@ unintuitive, slow or if its documentation is confusing, it's a bug in
 tracker!
 
 Development
-[happens on GitHub](https://github.com/bayer-science-for-a-better-life/paquo)
+[happens on GitHub](https://github.com/ap--/paquo)
 :octocat:
 
 ## Documentation
@@ -73,7 +79,7 @@ all supported QuPath releases. _(We even support older `0.2.0-mX` versions but n
 ## Development Installation
 
 1. Install conda and git
-2. Clone paquo `git clone https://github.com/bayer-science-for-a-better-life/paquo.git`
+2. Clone paquo `git clone https://github.com/ap--/paquo.git`
 3. Run `conda env create -f environment.devenv.yml`
 4. Activate the environment `conda activate paquo`
 
@@ -98,4 +104,4 @@ Build with love by Andreas Poehlmann and Santi Villalba from the _Machine
 Learning Research_ group at Bayer. In collaboration with the _Pathology Lab 2_
 and the _Mechanistic and Toxicologic Pathology_ group.
 
-`paquo`: copyright 2020 Bayer AG, licensed under [GPL-3.0](https://github.com/bayer-science-for-a-better-life/paquo/blob/master/LICENSE)
+`paquo`: copyright 2020 Bayer AG, copyright 2026 Andreas Poehlmann, licensed under [GPL-3.0](https://github.com/ap--/paquo/blob/main/LICENSE)
