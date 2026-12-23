@@ -506,7 +506,7 @@ class QuPathPathObjectHierarchy:
                         warnings.warn(
                             f"Trying to load annotation object_type={object_type!r}. "
                             "Please report this on the paquo issue tracker on github and provide a geojson example. "
-                            "https://github.com/Bayer-Group/paquo/issues",
+                            "https://github.com/ap--/paquo/issues",
                             stacklevel=2,
                         )
                     java_obj = gson.fromJson(String(json.dumps(annotation)), PathAnnotationObject)

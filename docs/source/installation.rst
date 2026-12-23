@@ -57,7 +57,7 @@ then run:
 
 .. code-block:: console
 
-    user@computer:~$ git clone https://github.com/bayer-science-for-a-better-life/paquo.git
+    user@computer:~$ git clone https://github.com/ap--/paquo.git
     user@computer:~$ cd paquo
     user@computer:paquo$ conda devenv --env PAQUO_DEVEL=True --print > environment.yml
     user@computer:paquo$ conda env create -f environment.yml
