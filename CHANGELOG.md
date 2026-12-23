@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 ## [Unreleased]
+### Added
+- added support for QuPath 0.7.0 and 0.7.1
+
 ### Changed
 - development continues at https://github.com/ap--/paquo
 - releases are published to PyPI via trusted publishing when a GitHub release is published

@@ -29,21 +29,21 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ["3.14"]
-        qupath-version: ["0.7.0"]
+        qupath-version: ["0.7.1"]
         include:
           # we'll test the python support on ubuntu
           - os: ubuntu-latest
             python-version: "3.13"
-            qupath-version: "0.7.0"
+            qupath-version: "0.7.1"
           - os: ubuntu-latest
             python-version: "3.12"
-            qupath-version: "0.7.0"
+            qupath-version: "0.7.1"
           - os: ubuntu-latest
             python-version: "3.11"
-            qupath-version: "0.7.0"
+            qupath-version: "0.7.1"
           - os: ubuntu-latest
             python-version: "3.10"
-            qupath-version: "0.7.0"
+            qupath-version: "0.7.1"
           # we'll test older qupath support on ubuntu too
           - os: ubuntu-latest
             python-version: "3.14"
