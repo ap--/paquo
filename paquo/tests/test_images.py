@@ -8,6 +8,7 @@ from pathlib import Path, PureWindowsPath, PurePosixPath
 from typing import Dict
 
 import pytest
+from shapely.geometry import Point
 
 from paquo.hierarchy import QuPathPathObjectHierarchy
 from paquo.images import QuPathImageType, ImageProvider
@@ -340,3 +341,26 @@ def test_image_provider_uri_from_relpath_and_abspath():
 
     p = '/abc.svs' if platform.system() != "Windows" else 'C:/abc.svs'
     assert ImageProvider.uri_from_path(Path(p)).startswith('file:')
+
+
+def test_unload(tmp_path, svs_small):
+    with QuPathProject(tmp_path / "project", mode="x") as qp:
+        entry = qp.add_image(svs_small)
+        annotation = entry.hierarchy.add_annotation(Point(1, 1))
+
+        with pytest.raises(RuntimeError, match="unsaved changes"):
+            entry.unload()
+
+        entry.save()
+        entry.unload()
+        assert not entry._is_loaded
+        # changes to this object can't be saved anymore
+        with pytest.raises(OSError):
+            annotation.name = "abc"
+
+        # everything is loaded again on access
+        assert entry.width == 2220
+        assert len(entry.hierarchy.annotations) == 1
+        entry.hierarchy.add_annotation(Point(2, 2))
+        entry.unload(discard_changes=True)
+        assert len(entry.hierarchy.annotations) == 1
