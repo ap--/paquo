@@ -1,7 +1,9 @@
 import hashlib
 import pathlib
 import shutil
+import time
 import urllib.request
+from http.client import HTTPException
 
 import pytest
 
@@ -22,6 +24,23 @@ def md5(fn):
     return m.hexdigest()
 
 
+def download(urls, path, attempts=5):
+    """try all urls multiple times, because the servers are sometimes overloaded"""
+    for attempt in range(attempts):
+        if attempt > 0:
+            time.sleep(2 ** attempt)
+        for url in urls:
+            try:
+                with urllib.request.urlopen(url, timeout=60) as response:  # nosec B310
+                    data = response.read()
+            except (OSError, HTTPException) as err:
+                last_err = err
+            else:
+                path.write_bytes(data)
+                return
+    pytest.fail(f"could not download {path.name}: {last_err!r}")
+
+
 @pytest.fixture(scope='session')
 def svs_small():
     """download the smallest aperio test image svs"""
@@ -35,17 +54,7 @@ def svs_small():
     if not img_fn.is_file():
         # download svs from openslide test images, with fallback to libvips mirror
         urls = [IMAGES_BASE_URL + small_image, IMAGES_FALLBACK_URL + small_image]
-        last_err = None
-        for url in urls:
-            try:
-                with urllib.request.urlopen(url) as response, open(img_fn, 'wb') as out_file:  # nosec B310
-                    shutil.copyfileobj(response, out_file)
-                break
-            except Exception as err:  # noqa: BLE001
-                last_err = err
-                continue
-        else:
-            pytest.fail(f"could not download {small_image}: {last_err!r}")
+        download(urls, img_fn)
 
     if md5(img_fn) != small_image_md5:  # pragma: no cover
         shutil.rmtree(img_fn)
