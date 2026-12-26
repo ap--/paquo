@@ -285,6 +285,17 @@ def test_project_save_image_data(new_project, svs_small):
     assert (entry.entry_path / "data.qpdata").is_file()
 
 
+def test_project_does_not_keep_untouched_images_loaded(tmp_path, svs_small):
+    with QuPathProject(tmp_path / "project", mode="x") as qp:
+        entry = qp.add_image(svs_small, image_type=QuPathImageType.BRIGHTFIELD_H_E)
+        assert not entry._is_loaded
+        assert entry.image_type == QuPathImageType.BRIGHTFIELD_H_E
+
+    with QuPathProject(tmp_path / "project", mode="r+") as qp:
+        qp.save()
+        assert not qp.images[0]._is_loaded
+
+
 def test_project_delete_image_file_when_opened(new_project, svs_small, qupath_version):
     # prepare new image to be deleted
     new_svs_small = new_project.path.parent / f"image_be_gone{svs_small.suffix}"
