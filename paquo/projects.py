@@ -37,7 +37,7 @@ from paquo.java import Files
 from paquo.java import GeneralTools
 from paquo.java import ImageServerProvider
 from paquo.java import IOException
-from paquo.java import NegativeArraySizeException
+from paquo.java import JavaException
 from paquo.java import ProjectImportImagesCommand_getThumbnailRGB
 from paquo.java import ProjectIO
 from paquo.java import Projects
@@ -159,14 +159,22 @@ def _stash_project_files(project_dir: pathlib.Path):
     # done
 
 
+def _cant_open_image_message(image_id: SimpleFileImageId, reason: str) -> str:
+    return (
+        f"QuPath can't open '{image_id}': {reason}\n"
+        "Check if you can open the image in QuPath itself. To see why the individual readers "
+        "(OpenSlide, Bio-Formats, ...) failed, enable debug logging before adding the image:\n"
+        ">>> import logging; logging.basicConfig(level=logging.DEBUG)"
+    )
+
+
 @contextmanager
 def _open_image_server(server_builder, image_id: SimpleFileImageId):
     """internal contextmanager providing an image server"""
     try:
         server = server_builder.build()
-    except IOException:
-        _, _, _sb = server_builder.__class__.__name__.rpartition(".")
-        raise OSError(f"{_sb} can't open {str(image_id)}")
+    except IOException as err:
+        raise OSError(_cant_open_image_message(image_id, str(err))) from err
     try:
         yield server
     finally:
@@ -289,6 +297,7 @@ class QuPathProject:
         image_type: QuPathImageType | None = ...,
         *,
         allow_duplicates: bool = ...,
+        create_thumbnail: bool = ...,
         return_list: Literal[True],
     ) -> list[QuPathProjectImageEntry]:
         ...
@@ -300,6 +309,7 @@ class QuPathProject:
         image_type: QuPathImageType | None = ...,
         *,
         allow_duplicates: bool = ...,
+        create_thumbnail: bool = ...,
         return_list: Literal[False] = ...,
     ) -> QuPathProjectImageEntry | list[QuPathProjectImageEntry]:
         ...
@@ -311,6 +321,7 @@ class QuPathProject:
         image_type: QuPathImageType | None = None,
         *,
         allow_duplicates: bool = False,
+        create_thumbnail: bool = True,
         return_list: bool = False,
     ) -> QuPathProjectImageEntry | list[QuPathProjectImageEntry]:
         """add an image to the project
@@ -324,6 +335,10 @@ class QuPathProject:
             be prompted before opening the image in QuPath.
         allow_duplicates:
             check if file has already been added to the project.
+        create_thumbnail:
+            create the thumbnail that QuPath shows in the project's image list.
+            For large images without embedded thumbnail and downsampled levels this
+            is slow, because the full image needs to be read. Set to False to skip it.
 
         """
         # readonly?
@@ -353,13 +368,15 @@ class QuPathProject:
             # is not actually reachable. In that case catch the java IOException
             # and raise a FileNotFoundError here
             raise FileNotFoundError(f"{image_id!r} as {img_uri!r}")
-        except ExceptionInInitializerError:
-            raise OSError("no preferred support found")
+        except ExceptionInInitializerError as err:
+            raise OSError(_cant_open_image_message(image_id, str(err))) from err
         if not support:
-            raise OSError("no preferred support found")  # pragma: no cover
+            raise OSError(_cant_open_image_message(image_id, "no reader supports this file"))
         server_builders = list(support.getBuilders())
         if not server_builders:
-            raise OSError("no supported server builders found")  # pragma: no cover
+            raise OSError(
+                _cant_open_image_message(image_id, "no image found in this file")
+            )  # pragma: no cover
 
         entries = []
         for server_builder in server_builders:
@@ -373,20 +390,20 @@ class QuPathProject:
                 width = int(_md.getWidth())
                 height = int(_md.getHeight())
                 downsamples = [float(x) for x in _md.getPreferredDownsamplesArray()]
-                target_downsample = math.sqrt(width / 1024.0 * height / 1024.0)
                 _log.info(f"Image[{width}x{height}] with downsamples {downsamples}")
-                if not any(d >= target_downsample for d in downsamples):
-                    _log.warning("No matching downsample for thumbnail! This might take a long time...")
 
-                # set the project thumbnail
-                try:
-                    thumbnail = ProjectImportImagesCommand_getThumbnailRGB(server, None)
-                except NegativeArraySizeException:  # pragma: no cover
-                    raise RuntimeError(
-                        "Thumbnailing FAILED. Image might be too large and has no embedded thumbnail."
-                    )
-                else:
-                    j_entry.setThumbnail(thumbnail)
+                if create_thumbnail:
+                    target_downsample = math.sqrt(width / 1024.0 * height / 1024.0)
+                    if not any(d >= target_downsample for d in downsamples):
+                        _log.warning(
+                            "No matching downsample for thumbnail! This might take a long time... "
+                            "(use create_thumbnail=False to skip it)"
+                        )
+                    try:
+                        j_entry.setThumbnail(ProjectImportImagesCommand_getThumbnailRGB(server, None))
+                    except JavaException as err:
+                        # for example if width * height exceeds the maximum size of a java array
+                        _log.warning(f"Could not create a thumbnail for '{image_id}': {err}")
 
             py_entry = self._image_entries_proxy[-1]
             if image_type is not None:
