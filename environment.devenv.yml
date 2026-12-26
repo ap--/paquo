@@ -25,7 +25,7 @@ dependencies:
   - dynaconf>=3,!=3.1.0,!=3.1.7
   - ome-types   # [ WITH_OME ]
   - numpy
-  - shapely
+  - shapely>=2
   - sdvillal::qupath
   - pytest>=6   # [ PAQUO_DEVEL ]
   - pytest-cov  # [ PAQUO_DEVEL ]

@@ -19,6 +19,7 @@ from paquo.classes import QuPathPathClass
 from paquo.java import ROI
 from paquo.java import GeometryTools
 from paquo.java import GsonTools
+from paquo.java import ImagePlane
 from paquo.java import PathAnnotationObject
 from paquo.java import PathCellObject
 from paquo.java import PathDetectionObject
@@ -179,7 +180,8 @@ class _PathROIObject:
                      path_class: QuPathPathClass | None = None,
                      measurements: dict | None = None,
                      *,
-                     path_class_probability: float = math.nan) -> "PathROIObjectType":
+                     path_class_probability: float = math.nan,
+                     image_plane: tuple[int, int] = (0, 0)) -> "PathROIObjectType":
         """create a Path Object from a shapely shape
 
         Parameters
@@ -193,11 +195,13 @@ class _PathROIObject:
         path_class_probability:
             keyword only argument defining the probability of the class
             (default NaN)
+        image_plane:
+            index of the z-slice and timepoint of the object
 
         """
         if not isinstance(roi, BaseGeometry):
             raise TypeError("roi needs to be an instance of shapely.geometry.base.BaseGeometry")
-        qupath_roi = _shapely_geometry_to_qupath_roi(roi)
+        qupath_roi = _shapely_geometry_to_qupath_roi(roi, ImagePlane.getPlane(*image_plane))
         qupath_path_class = path_class.java_object if path_class is not None else None
         # fixme: should create measurements here and pass instead of None
         java_obj = cls.java_class_factory(qupath_roi, qupath_path_class, None)
@@ -314,7 +318,8 @@ class _PathROIObject:
         Like in QuPath, the object gets reinserted below the root object of its
         hierarchy, because the previous parent might not contain the new roi.
         """
-        roi = _shapely_geometry_to_qupath_roi(geometry)
+        plane = self.java_object.getROI().getImagePlane()
+        roi = _shapely_geometry_to_qupath_roi(geometry, plane)
         self.java_object.setROI(roi)
         if self._update_callback:
             self._update_callback(self, roi_changed=True)
@@ -434,6 +439,7 @@ class QuPathPathCellObject(QuPathPathDetectionObject):
                      measurements: dict | None = None,
                      *,
                      path_class_probability: float = math.nan,
+                     image_plane: tuple[int, int] = (0, 0),
                      nucleus_roi: BaseGeometry | None = None) -> "QuPathPathCellObject":
         """create a Path Object from a shapely shape
 
@@ -448,6 +454,8 @@ class QuPathPathCellObject(QuPathPathDetectionObject):
         path_class_probability:
             keyword only argument defining the probability of the class
             (default NaN)
+        image_plane:
+            index of the z-slice and timepoint of the object
         nucleus_roi:
             a roi for a nucleus
 
@@ -458,8 +466,9 @@ class QuPathPathCellObject(QuPathPathDetectionObject):
             raise TypeError("nucleus_roi needs to be an instance of shapely.geometry.base.BaseGeometry")
 
         qupath_path_class = path_class.java_object if path_class is not None else None
-        qupath_roi = _shapely_geometry_to_qupath_roi(roi)
-        qupath_additional_roi = _shapely_geometry_to_qupath_roi(nucleus_roi)
+        plane = ImagePlane.getPlane(*image_plane)
+        qupath_roi = _shapely_geometry_to_qupath_roi(roi, plane)
+        qupath_additional_roi = _shapely_geometry_to_qupath_roi(nucleus_roi, plane)
         java_obj = cls.java_class_factory(qupath_roi, qupath_additional_roi, qupath_path_class, None)
 
         if not math.isnan(path_class_probability):

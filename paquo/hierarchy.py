@@ -349,6 +349,11 @@ class QuPathPathObjectHierarchy:
             # without an event the image data won't be marked as changed
             self.java_object.fireObjectsChangedEvent(self.java_object, [x.java_object])
 
+    def _add_many_connected(self, objects: list[_T], proxy: PathObjectProxy) -> list[_T]:
+        """internal: add path objects at once and return them with a connected update callback"""
+        proxy.update(objects)
+        return [type(x)(x.java_object, update_callback=self._object_updated) for x in objects]
+
     def _check_parent(self, parent: _PathROIObject | None) -> None:
         if parent is None:
             return

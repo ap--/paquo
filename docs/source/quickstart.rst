@@ -258,6 +258,44 @@ Combine this with `shapely` if you're only interested in some of the annotations
     area = box(0, 0, 5000, 5000)
     annotations = [a for a in image.hierarchy.annotations if a.roi.intersects(area)]
 
+Working with masks
+^^^^^^^^^^^^^^^^^^
+
+Annotations can be exported as label images, which are also known as segmentation masks. Use the same region and
+`downsample` as for reading pixels, and both arrays will match:
+
+.. code-block:: python
+
+    with QuPathProject('./my_new_project', mode='r') as qp:
+        image = qp.images[0]
+        region = (1000, 2000, 512, 512)
+
+        pixels = image.read_region(region, downsample=2)
+        # every annotation has its own value: 1, 2, 3, ...
+        instances = image.to_label_image(region, downsample=2)
+        # or define a value for each class
+        classes = image.to_label_image(region, downsample=2, labels={"Tumor": 1, "Stroma": 2})
+
+        # only the pixels inside of an annotation
+        annotation = image.hierarchy.annotations[0]
+        pixels = image.read_region(annotation)
+        mask = image.to_label_image(annotation, objects=[annotation]) == 1
+        print(pixels[mask].mean(axis=0))
+
+This also works in the other direction, for example to add the result of a segmentation:
+
+.. code-block:: python
+
+    with QuPathProject('./my_new_project', mode='r+') as qp:
+        image = qp.images[0]
+        for annotation in list(image.hierarchy.annotations):
+            pixels = image.read_region(annotation, downsample=4)
+            labels = my_segmentation(pixels)  # 0 is the background
+            image.add_label_image(labels, annotation, downsample=4, as_detections=True)
+
+        # without a region, the mask covers the full image. It can have a lower resolution
+        image.add_label_image(tissue_mask, path_classes=QuPathPathClass("Tissue"))
+
 Putting Detection Measurements into a Pandas DataFrame
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

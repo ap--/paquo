@@ -108,6 +108,31 @@ def resolve_region(
     return out
 
 
+def resolve_downsample(
+    region: Region, shape: tuple[int, ...], downsample: float | None
+) -> tuple[float, float]:
+    """return the size (x, y) of the pixels of an array that covers the region"""
+    height, width = shape
+    if downsample is None:
+        # Sizes are rounded, or might come from another tool that rounds down or up.
+        # So check if there's a downsample for which both are off by less than a pixel.
+        smallest = max(region.width / (width + 1), region.height / (height + 1))
+        largest = min(region.width / max(width - 1, 1e-9), region.height / max(height - 1, 1e-9))
+        fits = smallest < largest
+        scale = region.width / width, region.height / height
+    else:
+        fits = abs(region.width / downsample - width) < 1 and abs(region.height / downsample - height) < 1
+        fits = fits or region.shape == (height, width)
+        scale = downsample, downsample
+    if not fits:
+        raise ValueError(
+            f"array with height={height} and width={width} doesn't fit to the "
+            f"region with height={region.height} and width={region.width}"
+            + (f" and downsample={downsample}" if downsample is not None else "")
+        )
+    return scale
+
+
 def resolve_channels(channels: int | str | Iterable[int | str] | None, names: Sequence[str]) -> list[int]:
     """convert channel names and indices to a list of indices"""
     if channels is None:

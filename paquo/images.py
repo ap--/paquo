@@ -5,6 +5,7 @@ import warnings
 import weakref
 from collections.abc import Iterable
 from collections.abc import Iterator
+from collections.abc import Mapping
 from collections.abc import MutableMapping
 from copy import deepcopy
 from enum import Enum
@@ -24,13 +25,20 @@ from urllib.parse import urlunsplit
 
 import numpy as np
 
+from paquo._labels import MAX_LABEL
+from paquo._labels import draw_label_image
+from paquo._labels import label_image_to_geometries
 from paquo._logging import get_logger
 from paquo._logging import redirect
+from paquo._regions import Region
 from paquo._regions import RegionLike
 from paquo._regions import raster_to_array
 from paquo._regions import resolve_channels
+from paquo._regions import resolve_downsample
 from paquo._regions import resolve_region
 from paquo._utils import cached_property
+from paquo.classes import QuPathPathClass
+from paquo.hierarchy import PathObjectProxy
 from paquo.hierarchy import QuPathPathObjectHierarchy
 from paquo.java import URI
 from paquo.java import BufferedImage
@@ -49,6 +57,9 @@ from paquo.java import RuntimeException
 from paquo.java import String
 from paquo.java import URISyntaxException
 from paquo.java import compatibility
+from paquo.pathobjects import QuPathPathAnnotationObject
+from paquo.pathobjects import QuPathPathDetectionObject
+from paquo.pathobjects import _PathROIObject
 
 if TYPE_CHECKING:
     import paquo.projects
@@ -398,6 +409,13 @@ class _ImageDataProperties(MutableMapping):
         return f"Properties({repr(dict(self))})"
 
 
+def _out_of_memory_message(action: str) -> str:
+    return (
+        f"not enough Java memory to {action}. Use a higher downsample, "
+        "a smaller region, or increase the memory limit with the setting `java_opts`"
+    )
+
+
 def _close_image_data(image_data: ImageData) -> None:
     """internal: close the image server of the java image data"""
     with redirect(stdout=True, stderr=True):
@@ -611,6 +629,15 @@ class QuPathProjectImageEntry:
             })
         return levels
 
+    def _resolve_region(self, region: RegionLike, *, downsample: float, z: int | None, t: int | None) -> Region:
+        return resolve_region(
+            region,
+            image_shape=(self.num_timepoints, self.num_z_slices, self.height, self.width),
+            downsample=downsample,
+            z=z,
+            t=t,
+        )
+
     def read_region(
         self,
         region: RegionLike = None,
@@ -661,13 +688,7 @@ class QuPathProjectImageEntry:
             )
 
         bands = resolve_channels(channels, self.channel_names)
-        r = resolve_region(
-            region,
-            image_shape=(self.num_timepoints, self.num_z_slices, self.height, self.width),
-            downsample=downsample,
-            z=z,
-            t=t,
-        )
+        r = self._resolve_region(region, downsample=downsample, z=z, t=t)
         request = RegionRequest.createInstance(
             server.getPath(), r.downsample, r.x, r.y, r.width, r.height, r.z, r.t
         )
@@ -684,10 +705,139 @@ class QuPathProjectImageEntry:
             except JavaException as err:
                 raise OSError(f"can't read {r} of '{self.image_name}': {err}") from err
             except OutOfMemoryError as err:
-                raise MemoryError(
-                    f"not enough Java memory to read {r} of '{self.image_name}'. "
-                    "Use a higher downsample, a smaller region, or increase the heap size via JAVA_OPTS"
-                ) from err
+                raise MemoryError(_out_of_memory_message(f"read {r}")) from err
+
+    def to_label_image(
+        self,
+        region: RegionLike = None,
+        *,
+        downsample: float = 1.0,
+        objects: Iterable[_PathROIObject] | None = None,
+        labels: Mapping[str | None, int] | None = None,
+        z: int | None = None,
+        t: int | None = None,
+    ) -> "np.ndarray[Any, Any]":
+        """draw annotations into an array, also known as segmentation mask
+
+        The array matches the pixels returned by `read_region` for the same
+        `region` and `downsample`.
+
+        Parameters
+        ----------
+        region, downsample, z, t:
+            see `read_region`. Only objects on this z-slice and timepoint are drawn.
+        objects:
+            the objects to draw. Default are all annotations of the image.
+        labels:
+            values for the names of the classes, for example `{"Tumor": 1, "Stroma": 2}`.
+            Objects with another class are ignored. Use `None` as the name to include
+            objects without a class. By default, every object gets its own label:
+            1 for the first of the `objects`, 2 for the second, and so on.
+
+        Returns
+        -------
+        label_image:
+            an int32 array with shape `(height, width)`. The background is 0.
+
+        Notes
+        -----
+        If objects overlap, the last one is used. Annotations are drawn after
+        their parents. An area covers all pixels that have their center in it.
+        """
+        r = self._resolve_region(region, downsample=downsample, z=z, t=t)
+        if objects is None:
+            objects = self.hierarchy.annotations
+
+        labeled_objects: Iterable[tuple[int, _PathROIObject]]
+        if labels is None:
+            labeled_objects = list(enumerate(objects, start=1))
+            max_label = len(labeled_objects)
+        else:
+            if not all(isinstance(value, (int, np.integer)) and value >= 0 for value in labels.values()):
+                raise ValueError(f"labels must be integers greater than or equal to 0, got: {labels!r}")
+            labeled_objects = (
+                (int(labels[name]), obj) for obj in objects
+                if (name := obj.path_class.id if obj.path_class else None) in labels
+            )
+            max_label = max(labels.values(), default=0)
+        if max_label > MAX_LABEL:
+            raise ValueError(f"labels greater than {MAX_LABEL} are not supported")
+
+        try:
+            return draw_label_image(r, labeled_objects)
+        except OutOfMemoryError as err:
+            raise MemoryError(_out_of_memory_message(f"draw {r}")) from err
+
+    def add_label_image(
+        self,
+        label_image: "np.ndarray[Any, Any]",
+        region: RegionLike = None,
+        *,
+        downsample: float | None = None,
+        path_classes: QuPathPathClass | Mapping[int, QuPathPathClass] | None = None,
+        as_detections: bool = False,
+        z: int | None = None,
+        t: int | None = None,
+    ) -> dict[int, _PathROIObject]:
+        """create annotations from a label image, also known as segmentation mask
+
+        Parameters
+        ----------
+        label_image:
+            an integer or boolean array with shape `(height, width)`. One annotation
+            is created for each value, except for 0, which is the background.
+        region, z, t:
+            the region of the image that is covered by the array, see `read_region`.
+            Default is the full image.
+        downsample:
+            the downsample of the array. By default it's calculated from the size of the
+            region. Provide the same value as for `read_region` for the best precision.
+        path_classes:
+            the class for all annotations, or a dictionary with a class for each value
+        as_detections:
+            create detections instead of annotations. QuPath handles many
+            detections, for example cells, a lot better than many annotations.
+
+        Returns
+        -------
+        objects:
+            a dictionary with the new objects for each value in the array
+
+        Notes
+        -----
+        The outlines exactly follow the pixels of the array. An annotation has multiple
+        parts if the pixels with the same value aren't connected.
+        """
+        if self._readonly:
+            raise OSError("project in readonly mode")
+        label_image = np.asarray(label_image)
+        if label_image.ndim != 2 or label_image.size == 0:
+            raise ValueError(f"requires an array with shape (height, width), got: {label_image.shape}")
+        if label_image.dtype.kind not in "biu":
+            raise TypeError(f"requires an integer or boolean array, got: {label_image.dtype}")
+        if label_image.dtype.kind == "b":
+            label_image = label_image.astype(np.uint8)
+        if label_image.min() < 0:
+            raise ValueError("negative labels are not supported")
+
+        r = self._resolve_region(region, downsample=downsample or 1.0, z=z, t=t)
+        geometries = label_image_to_geometries(
+            label_image,
+            offset=(r.x, r.y),
+            scale=resolve_downsample(r, label_image.shape, downsample),
+        )
+
+        cls: type[_PathROIObject] = QuPathPathAnnotationObject
+        proxy: PathObjectProxy = self.hierarchy.annotations
+        if as_detections:
+            cls, proxy = QuPathPathDetectionObject, self.hierarchy.detections
+
+        objects = []
+        for label, geometry in geometries.items():
+            path_class = path_classes.get(label) if isinstance(path_classes, Mapping) else path_classes
+            objects.append(cls.from_shapely(geometry, path_class, image_plane=(r.z, r.t)))
+        # noinspection PyProtectedMember
+        return dict(zip(geometries, self.hierarchy._add_many_connected(objects, proxy)))
 
     @property
     def metadata(self) -> _ProjectImageEntryMetadata:
