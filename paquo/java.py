@@ -122,6 +122,14 @@ class _Compatibility:
         else:
             return self.version >= QuPathVersion("0.6.0")
 
+    @cached_property
+    def supports_image_data_close(self) -> bool:
+        # ImageData is AutoCloseable
+        if self.version is None:
+            return False
+        else:
+            return self.version >= QuPathVersion("0.6.0")
+
 
 compatibility = _Compatibility(qupath_version)
 
@@ -188,6 +196,7 @@ RectangleROI = JClass("qupath.lib.roi.RectangleROI")
 WKBWriter = JClass("org.locationtech.jts.io.WKBWriter")
 WKBReader = JClass("org.locationtech.jts.io.WKBReader")
 
+JavaException = JClass("java.lang.Exception")
 IOException = JClass("java.io.IOException")
 ExceptionInInitializerError = JClass("java.lang.ExceptionInInitializerError")
 URISyntaxException = JClass("java.net.URISyntaxException")

@@ -159,6 +159,20 @@ def _stash_project_files(project_dir: pathlib.Path):
     # done
 
 
+@contextmanager
+def _open_image_server(server_builder, image_id: SimpleFileImageId):
+    """internal contextmanager providing an image server"""
+    try:
+        server = server_builder.build()
+    except IOException:
+        _, _, _sb = server_builder.__class__.__name__.rpartition(".")
+        raise OSError(f"{_sb} can't open {str(image_id)}")
+    try:
+        yield server
+    finally:
+        server.close()
+
+
 DEFAULT_IMAGE_PROVIDER: Any = ImageProvider()
 
 
@@ -349,13 +363,9 @@ class QuPathProject:
 
         entries = []
         for server_builder in server_builders:
-            with self._stage_image_entry(server_builder) as j_entry:
+            with self._stage_image_entry(server_builder) as j_entry, \
+                    _open_image_server(server_builder, image_id) as server:
                 # all of this happens in qupath.lib.gui.commands.ProjectImportImagesCommand
-                try:
-                    server = server_builder.build()
-                except IOException:
-                    _, _, _sb = server_builder.__class__.__name__.rpartition(".")
-                    raise OSError(f"{_sb} can't open {str(image_id)}")
                 j_entry.setImageName(ServerTools.getDisplayableImageName(server))
 
                 # add some informative logging
@@ -381,8 +391,11 @@ class QuPathProject:
             py_entry = self._image_entries_proxy[-1]
             if image_type is not None:
                 py_entry.image_type = image_type
+                py_entry.save()
+                if not py_entry.is_changed():
+                    # don't keep the image open, it's loaded again when needed
+                    py_entry.unload()
             # save project after adding image
-            py_entry.save()
             self.save(images=False)
             entries.append(py_entry)
         if return_list or len(entries) > 1:
@@ -527,6 +540,12 @@ class QuPathProject:
         """flush changes in the project to disk
 
         (writes path_classes and project data)
+
+        Notes
+        -----
+        Images that were never accessed are not loaded. When working with many
+        images, use :meth:`paquo.images.QuPathProjectImageEntry.unload` to limit
+        the memory usage.
         """
         if self._readonly:
             raise OSError("project in readonly mode")
