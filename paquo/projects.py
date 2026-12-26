@@ -436,7 +436,11 @@ class QuPathProject:
             if prev_pth and proj_pth and not prev_pth.equals(proj_pth):
                 for old_uri in map(URI, old_uris):
                     img_pth = GeneralTools.toPath(old_uri)
-                    new_pth = proj_pth.resolve(prev_pth.relativize(img_pth)).normalize()
+                    if img_pth is None or not prev_pth.getRoot().equals(img_pth.getRoot()):
+                        continue  # no relative path, for example on a different drive
+                    rel_pth = prev_pth.relativize(img_pth)
+                    # note: Path.resolve is ambiguous for jpype on Windows with Java>=22
+                    new_pth = File(proj_pth.toFile(), rel_pth.toString()).toPath().normalize()
                     if Files.exists(new_pth):
                         uri2uri[old_uri] = new_pth.normalize().toUri().normalize()
 

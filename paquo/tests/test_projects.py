@@ -375,12 +375,7 @@ def test_project_image_uri_update(tmp_path, svs_small):
         assert all(qp.is_readable().values())
 
 
-def test_project_image_uri_update_try_relative(tmp_path, svs_small, qupath_version):
-    if platform.system() == "Windows" and qupath_version >= QuPathVersion("0.7.0"):
-        pytest.xfail(
-            "Windows QuPath==0.7.0 quirk with try_relative path update, "
-            "see https://github.com/Bayer-Group/paquo/issues/130"
-        )
+def test_project_image_uri_update_try_relative(tmp_path, svs_small):
 
     # prepare initial location
     location_0 = tmp_path / "location_0"
@@ -426,4 +421,27 @@ def test_project_image_uri_update_try_relative(tmp_path, svs_small, qupath_versi
 
         # test that entry can be read
         assert entry.is_readable()
+        assert all(qp.is_readable().values())
+
+
+def test_project_image_uri_update_try_relative_copied_project(tmp_path, svs_small):
+    # note: copying instead of moving also works on Windows if the image is still in use
+    original = tmp_path / "original"
+    image_path = original / "images" / "image0.svs"
+    image_path.parent.mkdir(parents=True)
+    shutil.copy(svs_small, image_path)
+
+    with QuPathProject(original / "project", mode='x') as qp:
+        qp.add_image(image_path)
+        # not relative to the project (on the Windows CI this is even on another drive)
+        uri_unrelated = qp.add_image(svs_small).uri
+
+    shutil.copytree(original, tmp_path / "copy")
+
+    with QuPathProject(tmp_path / "copy" / "project", mode='r') as qp:
+        qp.update_image_paths(try_relative=True)
+
+        relative, unrelated = qp.images
+        assert ImageProvider.path_from_uri(relative.uri).parts[-3:] == ("copy", "images", "image0.svs")
+        assert ImageProvider.compare_uris(unrelated.uri, uri_unrelated)
         assert all(qp.is_readable().values())
