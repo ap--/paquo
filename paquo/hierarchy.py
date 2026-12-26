@@ -14,6 +14,7 @@ from contextlib import suppress
 from typing import Any
 from typing import Optional
 from typing import Type
+from typing import TypeVar
 from typing import Union
 from typing import overload
 
@@ -34,11 +35,14 @@ from paquo.pathobjects import QuPathPathAnnotationObject
 from paquo.pathobjects import QuPathPathCellObject
 from paquo.pathobjects import QuPathPathDetectionObject
 from paquo.pathobjects import QuPathPathTileObject
+from paquo.pathobjects import _PathROIObject
 from paquo.pathobjects import fix_geojson_geometry
 
 __all__ = ["QuPathPathObjectHierarchy"]
 
 _logger = get_logger(__name__)
+
+_T = TypeVar("_T", bound=_PathROIObject)
 
 
 class PathObjectProxy(Sequence[PathROIObjectType], MutableSet[PathROIObjectType]):
@@ -166,6 +170,26 @@ class PathObjectProxy(Sequence[PathROIObjectType], MutableSet[PathROIObjectType]
             finally:
                 self._list_invalidate_cache()
 
+    def _object_updated(self, x: PathROIObjectType, *, roi_changed: bool = False) -> None:
+        """internal: update callback for the path objects in this proxy"""
+        if roi_changed:
+            # QuPath requires reinserting an object if its roi changed
+            self.add(x)
+            return
+        if self._mask:
+            raise OSError("cannot modify view")
+        if self._readonly:
+            raise OSError("project in readonly mode")
+        if self._hierarchy.autoflush:
+            # reinserting would move the object to the root of the hierarchy, but
+            # without an event the image data won't be marked as changed
+            self._java_hierarchy.fireObjectsChangedEvent(self._java_hierarchy, [x.java_object])
+
+    def _add_connected(self, x: _T) -> _T:
+        """internal: add a path object and return it with a connected update callback"""
+        self.add(x)  # type: ignore[arg-type]
+        return type(x)(x.java_object, update_callback=self._object_updated)
+
     def discard(self, x: PathROIObjectType) -> None:
         """discard a path object from the proxy"""
         if self._mask:
@@ -208,7 +232,7 @@ class PathObjectProxy(Sequence[PathROIObjectType], MutableSet[PathROIObjectType]
 
     def __iter__(self: "PathObjectProxy") -> Iterator[PathROIObjectType]:
         for obj in self._list:
-            yield self._paquo_cls(obj, update_callback=self.add)
+            yield self._paquo_cls(obj, update_callback=self._object_updated)
 
     @overload
     def __getitem__(self, i: int) -> PathROIObjectType: ...
@@ -219,7 +243,7 @@ class PathObjectProxy(Sequence[PathROIObjectType], MutableSet[PathROIObjectType]
 
     def __getitem__(self, i):
         if isinstance(i, int):
-            return self._paquo_cls(self._list[i], update_callback=self.add)
+            return self._paquo_cls(self._list[i], update_callback=self._object_updated)
         elif isinstance(i, slice):
             if self._mask is None:
                 mask = i
@@ -346,8 +370,7 @@ class QuPathPathObjectHierarchy:
             roi, path_class, measurements,
             path_class_probability=path_class_probability
         )
-        self._annotations.add(obj)
-        return obj
+        return self._annotations._add_connected(obj)
 
     @property
     def detections(self) -> PathObjectProxy[QuPathPathDetectionObject]:
@@ -372,8 +395,7 @@ class QuPathPathObjectHierarchy:
             roi, path_class, measurements,
             path_class_probability=path_class_probability
         )
-        self._detections.add(obj)
-        return obj
+        return self._detections._add_connected(obj)
 
     @property
     def tiles(self) -> PathObjectProxy[QuPathPathTileObject]:
@@ -398,8 +420,7 @@ class QuPathPathObjectHierarchy:
             roi, path_class, measurements,
             path_class_probability=path_class_probability
         )
-        self._detections.add(obj)
-        return obj
+        return self._detections._add_connected(obj)
 
     @property
     def cells(self) -> PathObjectProxy[QuPathPathCellObject]:
@@ -426,8 +447,7 @@ class QuPathPathObjectHierarchy:
             path_class_probability=path_class_probability,
             nucleus_roi=nucleus_roi
         )
-        self._detections.add(obj)
-        return obj
+        return self._detections._add_connected(obj)
 
     def to_geojson(self) -> list:
         """return all annotations as a list of geojson features"""

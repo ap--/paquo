@@ -163,9 +163,13 @@ class _PathROIObject:
         self,
         java_object: PathROIObject,
         *,
-        update_callback: Callable[[PathROIObjectType], None] | None = None
+        update_callback: Callable[..., None] | None = None
     ) -> None:
-        """instantiate using classmethods: `from_shapely`, `from_geojson`"""
+        """instantiate using classmethods: `from_shapely`, `from_geojson`
+
+        update_callback is called as `update_callback(self)` after modifications
+        and as `update_callback(self, roi_changed=True)` if the roi changed.
+        """
         self.java_object = java_object
         self._update_callback = update_callback
 
@@ -238,7 +242,7 @@ class _PathROIObject:
             pc = pc if pc is None else pc.java_object
         self.java_object.setPathClass(pc, probability)
         if self._update_callback:
-            self._update_callback(self)  # type: ignore[arg-type]
+            self._update_callback(self)
 
     @property
     def locked(self) -> bool:
@@ -249,7 +253,7 @@ class _PathROIObject:
     def locked(self: PathROIObjectType, value: bool) -> None:
         self.java_object.setLocked(value)
         if self._update_callback:
-            self._update_callback(self)  # type: ignore[arg-type]
+            self._update_callback(self)
 
     @property
     def is_editable(self) -> bool:
@@ -275,7 +279,7 @@ class _PathROIObject:
             name = String(name)
         self.java_object.setName(name)
         if self._update_callback:
-            self._update_callback(self)  # type: ignore[arg-type]
+            self._update_callback(self)
 
     @property
     def parent(self: PathROIObjectType) -> PathROIObjectType | None:
@@ -293,11 +297,17 @@ class _PathROIObject:
         return _qupath_roi_to_shapely_geometry(roi)
 
     def update_roi(self: PathROIObjectType, geometry: BaseGeometry) -> None:
-        """update the roi of the annotation"""
+        """update the roi of the annotation
+
+        Notes
+        -----
+        Like in QuPath, the object gets reinserted below the root object of its
+        hierarchy, because the previous parent might not contain the new roi.
+        """
         roi = _shapely_geometry_to_qupath_roi(geometry)
         self.java_object.setROI(roi)
         if self._update_callback:
-            self._update_callback(self)  # type: ignore[arg-type]
+            self._update_callback(self, roi_changed=True)
 
     @cached_property
     def measurements(self):
@@ -380,6 +390,8 @@ class QuPathPathAnnotationObject(_PathROIObject):
         if not isinstance(value, str):
             raise TypeError("requires a str")
         self.java_object.setDescription(String(value))
+        if self._update_callback:
+            self._update_callback(self)
 
 
 class QuPathPathDetectionObject(_PathROIObject):

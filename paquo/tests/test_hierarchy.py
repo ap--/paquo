@@ -1,4 +1,5 @@
 import uuid
+from contextlib import nullcontext
 from copy import deepcopy
 from functools import partial
 from typing import List
@@ -389,6 +390,66 @@ def test_hierarchy_no_autoflush_annotation_update(project_with_annotations):
 
         assert entry1.is_changed()
         assert all(a.path_class.name == "new" for a in entry1.hierarchy.annotations)
+
+
+@pytest.fixture(scope='function')
+def nested_hierarchy():
+    """outer annotation > inner annotation > detection"""
+    h = QuPathPathObjectHierarchy()
+    outer = h.add_annotation(Polygon.from_bounds(0, 0, 100, 100))
+    outer.name = "outer"
+    inner = h.add_annotation(Polygon.from_bounds(10, 10, 50, 50))
+    inner.name = "inner"
+    h.add_detection(Polygon.from_bounds(20, 20, 30, 30))
+    h.java_object.resolveHierarchy()
+    yield h
+
+
+@pytest.mark.parametrize("autoflush", [True, False])
+@pytest.mark.parametrize(
+    "modify", [
+        lambda obj: obj.update_path_class(QuPathPathClass("new")),
+        lambda obj: setattr(obj, "name", "inner"),
+        lambda obj: setattr(obj, "locked", True),
+        lambda obj: obj.measurements.update({"m": 1.0}),
+    ],
+    ids=["path_class", "name", "locked", "measurements"],
+)
+def test_modifying_objects_keeps_hierarchy(nested_hierarchy, modify, autoflush):
+    h = nested_hierarchy
+
+    with nullcontext() if autoflush else h.no_autoflush():
+        for obj in [*h.annotations, *h.detections]:
+            if obj.name != "outer":
+                modify(obj)
+
+    inner, = (a for a in h.annotations if a.name == "inner")
+    detection, = h.detections
+    assert len(h) == 3
+    assert inner.parent.name == "outer"
+    assert detection.parent.java_object == inner.java_object
+
+
+def test_modifications_after_save_are_persisted(tmp_path, svs_small):
+    with QuPathProject(tmp_path / "project", mode="x") as qp:
+        hierarchy = qp.add_image(svs_small).hierarchy
+        annotation = hierarchy.add_annotation(
+            Polygon.from_bounds(0, 0, 10, 10), measurements={"m": 1.0}
+        )
+        qp.save()
+        # modify the returned object after the image data was saved
+        annotation.name = "abc"
+        annotation.measurements["m"] = 2.0
+
+    with QuPathProject(tmp_path / "project", mode="r+") as qp:
+        annotation, = qp.images[0].hierarchy.annotations
+        assert annotation.name == "abc"
+        assert annotation.measurements["m"] == 2.0
+        annotation.description = "my description"
+
+    with QuPathProject(tmp_path / "project", mode="r") as qp:
+        annotation, = qp.images[0].hierarchy.annotations
+        assert annotation.description == "my description"
 
 
 @pytest.fixture(scope='function')
