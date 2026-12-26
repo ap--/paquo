@@ -475,7 +475,7 @@ class QuPathProjectImageEntry:
             try:
                 server = _RecoveredReadOnlyImageServer(self.entry_path)
             except FileNotFoundError:
-                if not compatibility.supports_image_server_recovery():
+                if not compatibility.supports_image_server_recovery:
                     raise RuntimeError("QuPath < 0.2.0 is not guaranteed to write server.json")
                 raise
         return server

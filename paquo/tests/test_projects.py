@@ -106,6 +106,46 @@ def test_backup_path_project_stash(tmp_path):
     assert _stash_project_files(f) is None
 
 
+@pytest.fixture(scope="function")
+def saved_project_file(new_project):
+    new_project.save()
+    new_project.save()  # creates the backup
+    yield new_project.path
+
+
+def test_open_incomplete_project_suggests_backup(saved_project_file):
+    saved_project_file.unlink()
+
+    with pytest.raises(FileNotFoundError, match="rename 'project.qpproj.backup' to 'project.qpproj'"):
+        QuPathProject(saved_project_file, mode="r")
+    with pytest.raises(ValueError, match=r"not empty, it contains: classifiers.*\n.*project.qpproj.backup"):
+        QuPathProject(saved_project_file, mode="a")
+
+    # following the suggestion works
+    saved_project_file.with_name("project.qpproj.backup").rename(saved_project_file)
+    QuPathProject(saved_project_file, mode="r")
+
+
+@pytest.mark.parametrize("content", ["", '{"version": "0.', '{"abc": 1}'])
+def test_open_broken_project_file(saved_project_file, content):
+    saved_project_file.write_text(content)
+    with pytest.raises(OSError, match="(?s)can't read project file '.*project.qpproj'.*project.qpproj.backup"):
+        QuPathProject(saved_project_file, mode="r")
+
+
+def test_open_missing_project_file_hints(tmp_path):
+    with pytest.raises(FileNotFoundError, match="directory does not exist"):
+        QuPathProject(tmp_path / "abc", mode="r")
+
+    (tmp_path / "data").mkdir()
+    with pytest.raises(FileNotFoundError, match="contains image data of a QuPath project"):
+        QuPathProject(tmp_path, mode="r")
+
+    (tmp_path / "other.qpproj").touch()
+    with pytest.raises(FileNotFoundError, match="Did you mean .*: other.qpproj"):
+        QuPathProject(tmp_path, mode="r")
+
+
 # noinspection PyTypeChecker
 def test_unsupported_mode(tmp_path):
     with pytest.raises(ValueError):
