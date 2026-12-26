@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- added `parent` option to `add_annotation`, `add_detection`, `add_tile` and `add_cell` to add objects as children of other objects
+- added `QuPathPathObjectHierarchy.resolve_hierarchy` to set the parents of all objects based on their location
+- added a `children` property to all path objects
 - added `QuPathProjectImageEntry.unload` to free the memory used by an image
 - added `create_thumbnail` option to `QuPathProject.add_image`
 
@@ -17,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - the default Java heap limit is still 50% of the available memory, but now at most 16GB. See the configuration docs on how to change it
 
 ### Fixes
+- `parent` returns the correct type for detections, and changes made to a parent are saved
+- `hierarchy.cells` and `hierarchy.tiles` are up to date after adding cells or tiles
+- objects accessed via `hierarchy.cells`, `hierarchy.tiles` or a slice can be modified, instead of raising an error after changing them
 - `QuPathProject.save` no longer loads every image, and `QuPathProject.add_image` no longer keeps images open
 - setting the class, name, locked state or measurements of an object no longer moves it to the root of the hierarchy
 - errors when starting the JVM are now reported, instead of failing later with `JVMNotRunning`

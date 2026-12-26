@@ -152,6 +152,22 @@ then add them to your QuPath project as demonstrated here:
     :language: python
     :linenos:
 
+Add annotations as children of other annotations
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Objects in QuPath are organized in a
+`hierarchy <https://qupath.readthedocs.io/en/stable/docs/concepts/object_hierarchy.html>`_. New objects are
+added at the top level. Provide a `parent` to add them as a child of another object, or use
+:meth:`paquo.hierarchy.QuPathPathObjectHierarchy.resolve_hierarchy` to let QuPath find the parents of all objects:
+
+.. literalinclude:: ../../examples/example_06_annotations_with_children.py
+    :language: python
+    :linenos:
+
+.. note::
+    `resolve_hierarchy` only looks at the location of the objects. If you added an object below a parent that
+    doesn't contain it, `resolve_hierarchy` will move it.
+
 .. _class example:
 
 Predefine classes in a project
