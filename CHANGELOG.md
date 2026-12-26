@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - added `QuPathProjectImageEntry.unload` to free the memory used by an image
 
+### Changed
+- the default Java heap limit is still 50% of the available memory, but now at most 16GB. See the configuration docs on how to change it
+
 ### Fixes
 - `QuPathProject.save` no longer loads every image, and `QuPathProject.add_image` no longer keeps images open
 - setting the class, name, locked state or measurements of an object no longer moves it to the root of the hierarchy

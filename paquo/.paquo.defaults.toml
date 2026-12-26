@@ -24,8 +24,11 @@ qupath_prefer_conda = true
 
 # options passed to the JVM.
 # - one option per string item
+# - by default Java can use half of the available memory, but at most 16GB.
+#   to use a fixed limit instead, replace both options with for example "-Xmx32g"
 java_opts = [
   "-XX:MaxRAMPercentage=50",
+  "-XX:ErgoHeapSizeLimit=16g",
 ]
 
 # paquo options
