@@ -69,6 +69,9 @@ want it to be.
     PAQUO_QUPATH_PREFER_CONDA = :code:`true`
         should the conda installed QuPath be preferred over another locally installed QuPath
 
+    PAQUO_QUPATH_EXTENSIONS = :code:`[]`
+        a list of jar files or directories with QuPath extensions. See :ref:`QuPath extensions`
+
     PAQUO_JAVA_OPTS = :code:`["-XX:MaxRAMPercentage=50", "-XX:ErgoHeapSizeLimit=16g"]`
         a list of JVM options passed to the java virtual machine. See :ref:`Memory usage` for how to change
         the memory limit.
@@ -85,6 +88,48 @@ want it to be.
 
     PAQUO_WARN_MICROSOFT_STORE_PYTHON = :code:`true`
         windows only, warn if paquo is run via a microsoft store python
+
+
+Which QuPath is used?
+---------------------
+
+If you have multiple versions of QuPath, the command below shows which one is used:
+
+.. code-block:: console
+
+    user@computer:~$ python -m paquo --qupath-version --qupath-dir
+    0.7.1
+    /opt/QuPath-0.7.1
+
+The same information is available in Python via :code:`paquo.java.qupath_version` and
+:code:`paquo.jpype_backend.get_qupath_dir()`. To use another version, set :code:`qupath_dir` to its directory.
+
+
+QuPath extensions
+-----------------
+
+Extensions are not loaded by default. Set :code:`qupath_extensions` to the extension directory of your QuPath user
+directory to use the same extensions as in QuPath, or list the jar files that you need:
+
+.. code-block:: toml
+
+    # .paquo.toml
+    qupath_extensions = ["~/QuPath/v0.7/extensions"]
+
+The classes of the extensions are then available in scripts, and in Python:
+
+.. code-block:: python
+
+    image.run_script("""
+        import qupath.ext.stardist.StarDist2D
+        ...
+    """)
+
+    from paquo.java import JClass
+    StarDist2D = JClass("qupath.ext.stardist.StarDist2D")
+
+Menus and other parts of the user interface are not available. Extensions have to be compatible with your QuPath
+version, and changes to this setting require a restart of Python.
 
 
 Memory usage
