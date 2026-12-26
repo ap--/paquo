@@ -10,6 +10,7 @@ from typing import Dict
 import pytest
 from shapely.geometry import Point
 
+from paquo._utils import QuPathVersion
 from paquo.hierarchy import QuPathPathObjectHierarchy
 from paquo.images import QuPathImageType, ImageProvider
 from paquo.projects import QuPathProject
@@ -341,6 +342,17 @@ def test_image_provider_uri_from_relpath_and_abspath():
 
     p = '/abc.svs' if platform.system() != "Windows" else 'C:/abc.svs'
     assert ImageProvider.uri_from_path(Path(p)).startswith('file:')
+
+
+def test_missing_image_without_recoverable_metadata(project_with_removed_image, qupath_version):
+    if qupath_version < QuPathVersion("0.3.0"):
+        pytest.skip("this version still provides the metadata of the removed image")
+
+    with QuPathProject(project_with_removed_image, mode="r") as qp:
+        entry, = qp.images
+        (entry.entry_path / "server.json").unlink(missing_ok=True)
+        with pytest.raises(FileNotFoundError):
+            _ = entry.width
 
 
 def test_unload(tmp_path, svs_small):
