@@ -47,6 +47,22 @@ find it. Check out the :ref:`Configuration` section to learn more.
     some instructions on how to use paquo with the downloaded QuPath.
 
 
+.. note::
+
+    **Python and QuPath need to have the same architecture.** On Macs with Apple silicon both an
+    `arm64` and an `x86_64` Python can be installed, and QuPath is available for both too. If paquo
+    reports that it can't load the Java Virtual Machine, check the architecture of your Python:
+
+    .. code-block:: console
+
+        user@computer:~$ python -c "import platform; print(platform.machine())"
+
+    and install the matching QuPath. :code:`paquo get_qupath` always downloads the one that matches
+    your Python. If there is no matching QuPath for the version you need, install a matching JVM from
+    `adoptium.net <https://adoptium.net>`_ and set :code:`jvm_path_override` in your
+    :ref:`configuration <Configuration>`.
+
+
 Install paquo's dev environment
 -------------------------------
 
