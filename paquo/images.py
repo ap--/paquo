@@ -3,6 +3,7 @@ import pathlib
 import re
 import warnings
 import weakref
+from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import MutableMapping
 from copy import deepcopy
@@ -21,8 +22,14 @@ from urllib.parse import quote
 from urllib.parse import urlsplit
 from urllib.parse import urlunsplit
 
+import numpy as np
+
 from paquo._logging import get_logger
 from paquo._logging import redirect
+from paquo._regions import RegionLike
+from paquo._regions import raster_to_array
+from paquo._regions import resolve_channels
+from paquo._regions import resolve_region
 from paquo._utils import cached_property
 from paquo.hierarchy import QuPathPathObjectHierarchy
 from paquo.java import URI
@@ -35,7 +42,9 @@ from paquo.java import ImageType
 from paquo.java import IOException
 from paquo.java import JavaException
 from paquo.java import NoSuchFileException
+from paquo.java import OutOfMemoryError
 from paquo.java import PathIO
+from paquo.java import RegionRequest
 from paquo.java import RuntimeException
 from paquo.java import String
 from paquo.java import URISyntaxException
@@ -233,9 +242,21 @@ class _RecoveredReadOnlyImageServer:
             return self_._lvl['width']
 
     # noinspection PyMethodParameters,PyPep8Naming
+    class _FakeChannel:
+        def __init__(self_, _channel):
+            self_._channel = _channel
+
+        def getName(self_):
+            return self_._channel['name']
+
+    # noinspection PyMethodParameters,PyPep8Naming
     class _FakeMetadata:
         def __init__(self_, _metadata):
             self_._md = _metadata
+
+        def getChannels(self_):
+            # noinspection PyProtectedMember
+            return [_RecoveredReadOnlyImageServer._FakeChannel(c) for c in self_._md['channels']]
 
         def nLevels(self_):
             return len(self_._md.get('levels', []))
@@ -555,6 +576,11 @@ class QuPathProjectImageEntry:
         return int(self._image_server.nChannels())
 
     @property
+    def channel_names(self) -> list[str]:
+        """names of the channels in the image"""
+        return [str(channel.getName()) for channel in self._image_server.getMetadata().getChannels()]
+
+    @property
     def num_z_slices(self):
         """number of z_slices in the image"""
         return int(self._image_server.nZSlices())
@@ -584,6 +610,84 @@ class QuPathProjectImageEntry:
                 'height': int(resolution_level.getHeight()),
             })
         return levels
+
+    def read_region(
+        self,
+        region: RegionLike = None,
+        *,
+        downsample: float = 1.0,
+        channels: int | str | Iterable[int | str] | None = None,
+        z: int | None = None,
+        t: int | None = None,
+    ) -> "np.ndarray[Any, Any]":
+        """read the pixels of an image region as a numpy array
+
+        Parameters
+        ----------
+        region:
+            the region to read, either as
+
+            - `(x, y, width, height)` in pixels of the full resolution image
+            - a shapely geometry, for example `annotation.roi.buffer(100)`
+            - an object of the hierarchy, for example an annotation
+
+            Geometries and objects are read with their bounding box. Default is the
+            full image, which should only be used with a high `downsample`.
+        downsample:
+            2.0 returns half the width and height of the region. The best resolution
+            level of the image is used, so this is also faster.
+        channels:
+            name or index of the channels to return. Default are all channels.
+        z:
+            index of the z-slice. Default is the z-slice of the object, or 0.
+        t:
+            index of the timepoint. Default is the timepoint of the object, or 0.
+
+        Returns
+        -------
+        array:
+            the pixels with shape `(height, width, channels)` and the data type of the image
+
+        Notes
+        -----
+        Regions are clipped to the image, so the array is smaller if a region is
+        partially outside of the image.
+        """
+        server = self._image_server
+        if isinstance(server, _RecoveredReadOnlyImageServer):
+            raise FileNotFoundError(
+                f"image file is not available: '{self.uri}'. "
+                "Use `QuPathProject.update_image_paths` if the file was moved."
+            )
+
+        bands = resolve_channels(channels, self.channel_names)
+        r = resolve_region(
+            region,
+            image_shape=(self.num_timepoints, self.num_z_slices, self.height, self.width),
+            downsample=downsample,
+            z=z,
+            t=t,
+        )
+        request = RegionRequest.createInstance(
+            server.getPath(), r.downsample, r.x, r.y, r.width, r.height, r.z, r.t
+        )
+        with redirect(stdout=True, stderr=True):
+            try:
+                if compatibility.supports_read_region:
+                    image = server.readRegion(request)
+                else:
+                    image = server.readBufferedImage(request)
+                if image is None:
+                    raise OSError(f"no pixels available for {r} of '{self.image_name}'")
+                dtype = np.dtype(str(server.getPixelType().name()).lower())
+                return raster_to_array(image.getRaster(), bands, dtype)
+            except JavaException as err:
+                raise OSError(f"can't read {r} of '{self.image_name}': {err}") from err
+            except OutOfMemoryError as err:
+                raise MemoryError(
+                    f"not enough Java memory to read {r} of '{self.image_name}'. "
+                    "Use a higher downsample, a smaller region, or increase the heap size via JAVA_OPTS"
+                ) from err
 
     @property
     def metadata(self) -> _ProjectImageEntryMetadata:

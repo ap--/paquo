@@ -24,6 +24,7 @@ dependencies:
   - jpype1>=1.0.1,!=1.5.1
   - dynaconf>=3,!=3.1.0,!=3.1.7
   - ome-types   # [ WITH_OME ]
+  - numpy
   - shapely
   - sdvillal::qupath
   - pytest>=6   # [ PAQUO_DEVEL ]

@@ -189,6 +189,7 @@ def test_images_attrs_methods_readonly(readonly_project):
         # these do nothing
         i.callmethod("is_changed")
         i.callmethod("is_readable")
+        i.callmethod("read_region", (0, 0, 10, 10))
         i.callmethod("unload")
 
         # these need to be blocked
