@@ -72,6 +72,10 @@ want it to be.
     PAQUO_JAVA_OPTS = :code:`["-XX:MaxRAMPercentage=50",]`
         a list of JVM options passed to the java virtual machine
 
+    PAQUO_JVM_PATH_OVERRIDE = :code:`""`
+        path to a JVM library (`libjvm.so`, `libjli.dylib` or `jvm.dll`) that is used instead of the one
+        shipped with QuPath
+
     PAQUO_MOCK_BACKEND = :code:`false`
         an internal setting which allows building the docs without having qupath installed
 

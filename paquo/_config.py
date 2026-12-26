@@ -28,6 +28,7 @@ _PAQUO_FIX_CONFIG_KEYS = {
     "_qupath_search_conda",
     "_qupath_prefer_conda",
     "_java_opts",
+    "_jvm_path_override",
     "_safe_truncate",
     "_mock_backend",
     "_cli_force_log_level_error",

@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 # noinspection PyProtectedMember
-from paquo.jpype_backend import start_jvm, find_qupath, qupath_jvm_info_from_qupath_dir, _conda_qupath_dir
+from paquo.jpype_backend import QuPathJVMInfo, start_jvm, find_qupath, qupath_jvm_info_from_qupath_dir, _conda_qupath_dir
 
 
 def test_start_jvm_run_twice():
@@ -65,3 +65,27 @@ def test_find_qupath_java_opts_as_string():
             java_opts="-Djava.library.path='/123' -Djava.launcher.path='/'",
             qupath_search_conda=False
         )
+
+
+@pytest.mark.parametrize(
+    "error,jvm_exists,expected,match", [
+        # the library exists but can't be loaded: wrong architecture
+        (OSError(0, "JVM DLL not found: libjvm"), True, RuntimeError, "different architectures"),
+        (OSError(0, "JVM DLL not found: libjvm"), False, OSError, "JVM DLL not found"),
+        (OSError("JVM cannot be restarted"), True, OSError, "JVM cannot be restarted"),
+    ]
+)
+def test_start_jvm_reports_errors(monkeypatch, tmp_path, error, jvm_exists, expected, match):
+    jvm_path = tmp_path / "libjvm"
+    if jvm_exists:
+        jvm_path.touch()
+
+    def start_jvm_fails(*_, **__):
+        raise error
+
+    monkeypatch.setattr("jpype.isJVMStarted", lambda: False)
+    monkeypatch.setattr("jpype.addClassPath", lambda _: None)
+    monkeypatch.setattr("jpype.startJVM", start_jvm_fails)
+
+    with pytest.raises(expected, match=match):
+        start_jvm(finder=lambda: QuPathJVMInfo(tmp_path, tmp_path, jvm_path, []))
