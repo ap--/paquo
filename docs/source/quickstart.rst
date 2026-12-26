@@ -296,6 +296,42 @@ This also works in the other direction, for example to add the result of a segme
         # without a region, the mask covers the full image. It can have a lower resolution
         image.add_label_image(tissue_mask, path_classes=QuPathPathClass("Tissue"))
 
+Running Groovy scripts and detecting cells
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Everything that's scriptable in QuPath can be run from Python with
+:meth:`paquo.images.QuPathProjectImageEntry.run_script`, for example the cell detection:
+
+.. literalinclude:: ../../examples/example_07_cell_detection.py
+    :language: python
+    :linenos:
+
+Scripts work the same as with "Run for project" in QuPath's script editor. Here's how to run a script file for all
+images of a project, and to pass arguments to it:
+
+.. code-block:: python
+
+    from pathlib import Path
+
+    with QuPathProject('./my_project', mode='r+') as qp:
+        for image in qp.images:
+            result = image.run_script(Path("my_script.groovy"), args=["some", "values"])
+            image.save()
+            image.unload()
+
+The scripts that are stored in a project are available as a dictionary:
+
+.. code-block:: python
+
+    >>> qp.scripts
+    Scripts(['Cell detection'])
+    >>> qp.scripts["Say hello"] = "println 'hello'"
+    >>> qp.images[0].run_script(qp.scripts["Say hello"])
+    hello
+
+.. note::
+    Functions that require QuPath's user interface are not available, for example dialogs or `getQuPath()`.
+
 Putting Detection Measurements into a Pandas DataFrame
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

@@ -153,6 +153,10 @@ def test_project_attrs_and_methods(readonly_project, copy_svs_small):
         with pytest.raises(IOError):
             image_entry = qp.images[0]
             a.callmethod("remove_image", image_entry)
+        with pytest.raises(IOError):
+            qp.scripts["abc"] = "println 'abc'"
+        with pytest.raises(IOError):
+            del qp.scripts["abc"]
 
         # test that we can reassign uri's even in readonly mode
         cur_uri = qp.images[0].uri
@@ -204,6 +208,8 @@ def test_images_attrs_methods_readonly(readonly_project):
             i.callmethod("save")
         with pytest.raises(IOError):
             i.callmethod("add_label_image", '--placeholder--')
+        with pytest.raises(IOError):
+            i.callmethod("run_script", '--placeholder--')
 
         assert not i.unused_public_interface()
 

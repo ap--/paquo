@@ -36,6 +36,7 @@ from paquo._regions import raster_to_array
 from paquo._regions import resolve_channels
 from paquo._regions import resolve_downsample
 from paquo._regions import resolve_region
+from paquo._scripts import run_groovy_script
 from paquo._utils import cached_property
 from paquo.classes import QuPathPathClass
 from paquo.hierarchy import PathObjectProxy
@@ -838,6 +839,59 @@ class QuPathProjectImageEntry:
             objects.append(cls.from_shapely(geometry, path_class, image_plane=(r.z, r.t)))
         # noinspection PyProtectedMember
         return dict(zip(geometries, self.hierarchy._add_many_connected(objects, proxy)))
+
+    def run_script(self, script: str | Path, args: Iterable[str] = ()) -> Any:
+        """run a groovy script for this image
+
+        Scripts work the same as with "Run for project" in QuPath's script editor, but
+        functions that require the user interface are not available.
+
+        Parameters
+        ----------
+        script:
+            the source code of the script, or a `pathlib.Path` of a script file
+        args:
+            available in the script as `args`
+
+        Returns
+        -------
+        result:
+            The value returned by the script. Numbers, booleans and strings
+            are Python objects, everything else is a Java object.
+
+        Raises
+        ------
+        RuntimeError
+            if the script fails
+
+        Notes
+        -----
+        Changes to the image data and hierarchy are saved like all other changes: when
+        the project is closed, or when calling `save`. The image is always saved after
+        running a script, because paquo can't know if the script changed something.
+        Get annotations and detections from the hierarchy again after running a script,
+        because they might be outdated.
+        """
+        if self._readonly:
+            raise OSError("project in readonly mode")
+        if isinstance(script, Path):
+            name = script.name
+            source = script.read_text(encoding="utf-8")
+        elif isinstance(script, str):
+            name = "script.groovy"
+            source = script
+        else:
+            raise TypeError(f"script must be of type `str` or `Path` got `{type(script)}`")
+
+        project: Any = self._project_ref()  # never None, because then _readonly is True
+        hierarchy = self.hierarchy
+        try:
+            return run_groovy_script(
+                source, name=name, args=args, project=project.java_object, image_data=self._image_data
+            )
+        finally:
+            # noinspection PyProtectedMember
+            hierarchy._invalidate_proxy_caches()
 
     @property
     def metadata(self) -> _ProjectImageEntryMetadata:

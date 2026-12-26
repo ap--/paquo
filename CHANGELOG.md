@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- added `QuPathProjectImageEntry.run_script` to run Groovy scripts, for example for cell detection
+- added `QuPathProject.scripts` to read, add and remove the scripts of a project
 - added `QuPathProjectImageEntry.to_label_image` and `add_label_image` to export annotations as masks, and to create annotations or detections from masks
 - added `image_plane` option to `from_shapely` to create objects on other z-slices and timepoints
 - added `QuPathProjectImageEntry.read_region` to read image pixels as numpy arrays, and `channel_names`
