@@ -272,6 +272,37 @@ def test_project_add_image_incorrect_path(new_project):
         new_project.add_image("i-do-not-exist.svs")
 
 
+def test_project_add_image_unsupported_file(new_project, tmp_path):
+    image = tmp_path / "not-an-image.ndpi"
+    image.write_bytes(b"\0" * 1000)
+    with pytest.raises(OSError, match="QuPath can't open '.*not-an-image.ndpi': .+\n.*OpenSlide"):
+        new_project.add_image(image)
+    assert len(new_project.images) == 0
+
+
+def test_project_add_image_without_thumbnail(new_project, svs_small):
+    entry = new_project.add_image(svs_small, create_thumbnail=False)
+    assert not (entry.entry_path / "thumbnail.jpg").exists()
+    assert entry.width == 2220
+    assert new_project.images._repr_html_()
+
+    entry = new_project.add_image(svs_small, allow_duplicates=True)
+    assert (entry.entry_path / "thumbnail.jpg").is_file()
+
+
+def test_project_add_image_thumbnail_creation_fails(new_project, svs_small, monkeypatch, caplog):
+    from paquo.java import NegativeArraySizeException
+
+    def fail(*_):
+        raise NegativeArraySizeException("-1221936784")
+
+    monkeypatch.setattr("paquo.projects.ProjectImportImagesCommand_getThumbnailRGB", fail)
+    with caplog.at_level("WARNING", logger="paquo"):
+        entry = new_project.add_image(svs_small)
+    assert entry in new_project.images
+    assert "Could not create a thumbnail" in caplog.text
+
+
 def test_project_save_image_data(new_project, svs_small):
     from paquo.pathobjects import QuPathPathAnnotationObject
     from shapely.geometry import Point
