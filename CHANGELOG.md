@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 ## [Unreleased]
+
+## [0.10.0] - 2026-12-29
 ### Added
 - added `qupath_extensions` setting to load QuPath extensions
 - added `paquo --qupath-dir` and `paquo.jpype_backend.get_qupath_dir` to get the directory of the QuPath in use
@@ -27,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - drop Python=3.10 support
 - raised the lower bounds of the dependencies: `dynaconf>=3.2.10`, `JPype1>=1.5.2`, `numpy>=2.1`, `packaging>=24.2`, `shapely>=2.1` and `ome-types>=0.6`
 - development uses `uv` instead of `conda devenv`. The `dev` and `docs` extras are now dependency groups
+- package metadata moved from `setup.cfg` to `pyproject.toml`, and the license is declared as `GPL-3.0-only`
 - the docs explain how to save changes, how to use paquo in notebooks, and the difference between `metadata` and `properties`
 - opening a missing or broken project explains what's wrong and how to fix it. Broken project files raise an `OSError`
 - `QuPathProject.add_image` only warns if the thumbnail can't be created, and explains why an image can't be opened
@@ -43,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - errors when starting the JVM are now reported, instead of failing later with `JVMNotRunning`
 - `update_image_paths(try_relative=True)` works on Windows with QuPath 0.7, and if images are on a different drive
 - changes to an annotation's description, and to objects returned by `add_annotation` and friends, are now always saved
+- accessing an image raises `FileNotFoundError` instead of a `TypeError` if both the image file and its `server.json` are missing
+- `jvm_path_override` can be set with the `PAQUO__JVM_PATH_OVERRIDE` environment variable
 
 ## [0.9.1] - 2026-12-23
 ### Added
@@ -167,6 +172,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - paquo.projects: support try_relative in update_image_paths
 - cli: allow providing both --annotations and --annotations-cmd
 - paquo.hierarchy: support conversion to ome xml
+- cli: added `--qupath-version` option to print the QuPath version
 - docs: quickstart example for loading detection measurements as pd.DataFrame (@nickdelgrosso)
 
 ### Changed
@@ -184,6 +190,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] - 2021-03-29
 ### Added
+- cli: added open subcommand for launching QuPath with a project
 - cli: added qpzip subcommand that allows opening zipped QuPath projects
 - cli: added quickview subcommand for opening qupath with a specific image
 - cli: quickview subcommand support loading annotations
@@ -206,6 +213,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - more verbose logging when saving project data
 
 ### Changed
+- `QuPathProject` uses the readonly mode `r` by default, instead of `x`
+- projects opened in readonly mode can't be modified anymore
 - updated the docs
 
 ### Fixed
@@ -224,7 +233,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - initial release of paquo
 
 
-[Unreleased]: https://github.com/ap--/paquo/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/ap--/paquo/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/ap--/paquo/compare/v0.9.1...v0.10.0
 [0.9.1]: https://github.com/ap--/paquo/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/ap--/paquo/compare/v0.8.2...v0.9.0
 [0.8.2]: https://github.com/ap--/paquo/compare/v0.8.1...v0.8.2
