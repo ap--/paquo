@@ -20,10 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - added a `children` property to all path objects
 - added `QuPathProjectImageEntry.unload` to free the memory used by an image
 - added `create_thumbnail` option to `QuPathProject.add_image`
+- added support for Python 3.15
 
 ### Changed
 - `numpy` is now a direct dependency. It was already installed with `shapely`
-- requires `shapely>=2`
+- drop Python=3.10 support
+- raised the lower bounds of the dependencies: `dynaconf>=3.2.10`, `JPype1>=1.5.2`, `numpy>=2.1`, `packaging>=24.2`, `shapely>=2.1` and `ome-types>=0.6`
+- development uses `uv` instead of `conda devenv`. The `dev` and `docs` extras are now dependency groups
 - the docs explain how to save changes, how to use paquo in notebooks, and the difference between `metadata` and `properties`
 - opening a missing or broken project explains what's wrong and how to fix it. Broken project files raise an `OSError`
 - `QuPathProject.add_image` only warns if the thumbnail can't be created, and explains why an image can't be opened

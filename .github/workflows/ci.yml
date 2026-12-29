@@ -19,7 +19,7 @@ concurrency:
 jobs:
   # RUN PYTEST ON PAQUO SOURCE
   tests:
-    name: pytest ${{ matrix.os }}::qp${{ matrix.qupath-version }}::py${{ matrix.python-version }}
+    name: pytest ${{ matrix.os }}::qp${{ matrix.qupath-version }}::py${{ matrix.python-version }}${{ matrix.resolution && format('::{0}', matrix.resolution) || '' }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -28,10 +28,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ["3.14"]
+        python-version: ["3.15"]
         qupath-version: ["0.7.1"]
         include:
           # we'll test the python support on ubuntu
+          - os: ubuntu-latest
+            python-version: "3.14"
+            qupath-version: "0.7.1"
           - os: ubuntu-latest
             python-version: "3.13"
             qupath-version: "0.7.1"
@@ -41,24 +44,26 @@ jobs:
           - os: ubuntu-latest
             python-version: "3.11"
             qupath-version: "0.7.1"
+          # the lowest supported versions of python and all direct dependencies
           - os: ubuntu-latest
-            python-version: "3.10"
+            python-version: "3.11"
             qupath-version: "0.7.1"
+            resolution: lowest-direct
           # we'll test older qupath support on ubuntu too
           - os: ubuntu-latest
-            python-version: "3.14"
+            python-version: "3.15"
             qupath-version: "0.6.0"
           - os: ubuntu-latest
-            python-version: "3.14"
+            python-version: "3.15"
             qupath-version: "0.5.1"
           - os: ubuntu-latest
-            python-version: "3.14"
+            python-version: "3.15"
             qupath-version: "0.4.4"
           - os: ubuntu-latest
-            python-version: "3.14"
+            python-version: "3.15"
             qupath-version: "0.3.2"
           - os: ubuntu-latest
-            python-version: "3.14"
+            python-version: "3.15"
             qupath-version: "0.2.3"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -72,9 +77,15 @@ jobs:
           activate-environment: true
           cache-dependency-glob: |
             pyproject.toml
-            setup.cfg
+            uv.lock
       - name: Install paquo
-        run: uv pip install -e ".[dev]"
+        if: ${{ !matrix.resolution }}
+        run: uv sync --locked
+      - name: Install paquo (${{ matrix.resolution }})
+        if: ${{ matrix.resolution }}
+        env:
+          UV_RESOLUTION: ${{ matrix.resolution }}
+        run: uv pip install -e ".[ome]" --group dev
       - name: Restore qupath cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
@@ -107,14 +118,14 @@ jobs:
       - name: Setup uv and Python
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           activate-environment: true
           cache-dependency-glob: |
             pyproject.toml
-            setup.cfg
+            uv.lock
       - name: Install paquo
         # the ome extra provides pydantic, required by the pydantic.mypy plugin
-        run: uv pip install -e ".[dev,ome]"
+        run: uv sync --locked --extra ome
       - name: Run mypy
         run: mypy paquo
 
