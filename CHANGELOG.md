@@ -172,6 +172,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - paquo.projects: support try_relative in update_image_paths
 - cli: allow providing both --annotations and --annotations-cmd
 - paquo.hierarchy: support conversion to ome xml
+- cli: added `--qupath-version` option to print the QuPath version
 - docs: quickstart example for loading detection measurements as pd.DataFrame (@nickdelgrosso)
 
 ### Changed
@@ -189,6 +190,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.3.0] - 2021-03-29
 ### Added
+- cli: added open subcommand for launching QuPath with a project
 - cli: added qpzip subcommand that allows opening zipped QuPath projects
 - cli: added quickview subcommand for opening qupath with a specific image
 - cli: quickview subcommand support loading annotations
@@ -211,6 +213,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - more verbose logging when saving project data
 
 ### Changed
+- `QuPathProject` uses the readonly mode `r` by default, instead of `x`
+- projects opened in readonly mode can't be modified anymore
 - updated the docs
 
 ### Fixed
