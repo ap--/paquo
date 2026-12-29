@@ -37,7 +37,7 @@ You can find `paquo`'s documentation at
 
 ## Installation
 
-paquo's stable releases can be installed via `pip`:
+paquo requires Python 3.11 or newer. Stable releases can be installed via `pip`:
 
 ```bash
 pip install paquo
@@ -78,13 +78,14 @@ all supported QuPath releases. _(We even support older `0.2.0-mX` versions but n
 
 ## Development Installation
 
-1. Install conda and git
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and git
 2. Clone paquo `git clone https://github.com/ap--/paquo.git`
-3. Run `conda env create -f environment.devenv.yml`
-4. Activate the environment `conda activate paquo`
+3. Run `uv sync` in the cloned repository
+4. If you don't have QuPath yet, [get it](#getting-qupath) with `uv run paquo get_qupath`
+5. Run the tests with `uv run pytest`
 
-Note that in this environment `paquo` is already installed in development mode,
-so go ahead and hack.
+`uv sync` creates a virtual environment in `.venv` with `paquo` already installed in
+development mode, so go ahead and hack.
 
 ## Contributing Guidelines
 

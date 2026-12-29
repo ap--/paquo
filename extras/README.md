@@ -9,7 +9,7 @@ This snippet might come in handy for you, if you're interested in using a custom
 The simple example uses paquo's commandline "open" subcommand to open a QuPath project, but you can easily adapt the
 script to do whatever complex thing you want to achieve.
 
-To create a usable OSX app install `py2app` in you conda environment and run:
+To create a usable OSX app install `py2app` in your python environment and run:
 
 ```console
 $> cd extras/osx_app_shim

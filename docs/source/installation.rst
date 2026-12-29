@@ -11,7 +11,7 @@ Installation
 Install paquo
 -------------
 
-`paquo` is installable via `pypi`. To get the newest stable version, run:
+`paquo` requires Python 3.11 or newer and is installable via `pypi`. To get the newest stable version, run:
 
 .. code-block:: console
 
@@ -68,24 +68,33 @@ Install paquo's dev environment
 
 While we're rushing towards the next release, we're constantly changing and improving the way paquo operates.
 If you think you have what it takes to live on the bleeding edge of paquo development, the easiest way is to
-make sure you have `git` and `conda` and `conda-devenv <https://github.com/ESSS/conda-devenv>`_ installed and
+make sure you have `git` and `uv <https://docs.astral.sh/uv/getting-started/installation/>`_ installed and
 then run:
 
 .. code-block:: console
 
     user@computer:~$ git clone https://github.com/ap--/paquo.git
     user@computer:~$ cd paquo
-    user@computer:paquo$ conda devenv --env PAQUO_DEVEL=True --print > environment.yml
-    user@computer:paquo$ conda env create -f environment.yml
+    user@computer:paquo$ uv sync
 
-This will create a **paquo** conda environment with everything you need to get started. It installs a
-special conda-packaged `QuPath <https://github.com/bayer-science-for-a-better-life/qupath-feedstock>`_
-that we're currently using to develop `paquo` and also installs all the other things required. You
-should now be able to run:
+This will create a virtual environment in `.venv` with `paquo` installed in development mode, and with
+everything you need to run the tests. If you don't have QuPath installed, you can download it with:
 
 .. code-block:: console
 
-    user@computer:paquo$ conda activate paquo
-    (paquo) user@computer:paquo$ pytest
+    user@computer:paquo$ uv run paquo get_qupath --install-path ../some-directory 0.7.1
+
+Follow the printed instructions to configure paquo to use it. You should now be able to run:
+
+.. code-block:: console
+
+    user@computer:paquo$ uv run pytest
 
 And you should see that all the tests pass |:heart:|
+
+To run the type checks and to build the documentation, use:
+
+.. code-block:: console
+
+    user@computer:paquo$ uv run --extra ome mypy paquo
+    user@computer:paquo$ uv run --group docs sphinx-build docs/source docs/_build/html
