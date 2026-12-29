@@ -14,17 +14,16 @@ Working with projects
 ---------------------
 
 QuPath projects are accessed in `paquo` via :class:`paquo.projects.QuPathProject`.
-It's best to use them via their contextmanager interface, because then :meth:`paquo.projects.QuPathProject.save`
-get's automatically called after you made changes:
+It's best to use them in a `with` statement, because then your changes are saved automatically:
 
 .. code-block:: python
 
     from paquo.projects import QuPathProject
 
-    qp = QuPathProject('./my_qupath_project/project.qpproj')
-    ...  # science
+    with QuPathProject('./my_qupath_project/project.qpproj', mode='r+') as qp:
+        ...  # science
 
-By default `paquo` opens projects in readonly mode.
+By default `paquo` opens projects in readonly mode. See :ref:`Saving changes` for the other modes.
 Images on a project are provided via a sequence-like proxy interface (basically a tuple) and they
 can be added via the projects :meth:`paquo.projects.QuPathProject.add_image` method.
 
@@ -71,6 +70,68 @@ which takes a uri to uri mapping as an input:
     `Paquo Issue #13 <https://github.com/bayer-science-for-a-better-life/paquo/issues/13>`_ for updates.
     We will add additional documentation once the implementation details are sorted out.
 
+Saving changes
+^^^^^^^^^^^^^^
+
+Changes are only stored in memory until you save them. If annotations are missing when you open the project in QuPath,
+they were most likely not saved. There are two ways to save:
+
+.. code-block:: python
+
+    # 1. at the end of the with block, also if there's an error in it
+    with QuPathProject('./my_qupath_project', mode='r+') as qp:
+        qp.images[0].hierarchy.add_annotation(roi)
+
+    # 2. by calling save
+    qp = QuPathProject('./my_qupath_project', mode='r+')
+    qp.images[0].hierarchy.add_annotation(roi)
+    qp.save()
+
+You can only save if the project is opened in one of these modes:
+
+========  =========================================================================
+mode      use it to
+========  =========================================================================
+``"r+"``  modify an existing project
+``"a"``   modify an existing project, or create it if it doesn't exist
+``"x"``   create a new project, and fail if it already exists
+``"w"``   create a new project. An existing one is deleted after making a backup
+========  =========================================================================
+
+.. note::
+    Don't modify a project with `paquo` while it's opened in QuPath, because one will overwrite the changes of the
+    other. QuPath only shows your changes after opening the project again.
+
+Using paquo in notebooks
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+A `with` block has to be in a single cell, which is not practical in a notebook. Open the project in one cell, and
+call `save` when you want to keep your changes. You can continue working with the project afterwards:
+
+.. code-block:: python
+
+    # first cell
+    qp = QuPathProject('./my_qupath_project', mode='r+')
+    image = qp.images[0]
+    image  # shows the thumbnail
+
+    # more cells
+    annotation = image.hierarchy.add_annotation(roi)
+    annotation  # shows the shape
+
+    # last cell
+    qp.save()
+
+.. warning::
+    Assign the project to a variable. Images don't keep their project open, so they become readonly
+    if you use :code:`image = QuPathProject('./my_qupath_project', mode='r+').images[0]`.
+
+There's no need to close a project. To free the memory of an image you're done with, save it and use
+:meth:`paquo.images.QuPathProjectImageEntry.unload`.
+
+Classes
+^^^^^^^
+
 Projects also serve as a container for classes. They are exposed via another sequence-like proxy:
 
 .. code-block:: python
@@ -90,7 +151,7 @@ Working with annotations
 interface to Qupath's annotations. It's recommended to make yourself familiar
 with shapely. Annotations are accessed on a hierarchy of a `QuPathProjectEntry`.
 You access them through a set-like readonly proxy object. If you want to add additional
-annotations use the :meth:`paquo.hierarchy.QuPathPathObjectHierarchy.add_annotations` method.
+annotations use the :meth:`paquo.hierarchy.QuPathPathObjectHierarchy.add_annotation` method.
 
 
 .. code-block:: python
@@ -190,6 +251,22 @@ the current state of the annotations. For those things it's best to use metadata
 .. literalinclude:: ../../examples/example_04_project_with_image_metadata.py
     :language: python
     :linenos:
+
+Images also have `properties`, which are easily confused with `metadata`:
+
+===============  =====================================================  ==================================================
+..               ``image.metadata``                                     ``image.properties``
+===============  =====================================================  ==================================================
+visible          in QuPath, see "Edit project metadata"                 only in scripts
+values           text                                                   text, numbers and booleans
+stored           in the project file                                    in the data file of the image
+saved by         ``qp.save()``                                          ``qp.save()`` or ``image.save()``
+Groovy           ``getProjectEntry().getMetadataValue("key")``          ``getCurrentImageData().getProperty("key")``
+===============  =====================================================  ==================================================
+
+Use `metadata`, unless you want to pass values to a script that expects them as a property. QuPath also stores its
+own values in the properties, so don't replace or clear them. Like the metadata, the name and description of an image are
+stored in the project file, so they're only saved by `qp.save()`.
 
 Drawing tiled overlays
 ^^^^^^^^^^^^^^^^^^^^^^

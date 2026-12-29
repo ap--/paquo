@@ -24,12 +24,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - `numpy` is now a direct dependency. It was already installed with `shapely`
 - requires `shapely>=2`
+- the docs explain how to save changes, how to use paquo in notebooks, and the difference between `metadata` and `properties`
 - opening a missing or broken project explains what's wrong and how to fix it. Broken project files raise an `OSError`
 - `QuPathProject.add_image` only warns if the thumbnail can't be created, and explains why an image can't be opened
 - the default Java heap limit is still 50% of the available memory, but now at most 16GB. See the configuration docs on how to change it
 
 ### Fixes
 - `update_roi` keeps the z-slice and timepoint of the object
+- the docs can be built with recent versions of `setuptools`
 - `parent` returns the correct type for detections, and changes made to a parent are saved
 - `hierarchy.cells` and `hierarchy.tiles` are up to date after adding cells or tiles
 - objects accessed via `hierarchy.cells`, `hierarchy.tiles` or a slice can be modified, instead of raising an error after changing them

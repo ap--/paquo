@@ -5,9 +5,9 @@
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
 # -- Imports -----------------------------------------------------------------
-from pkg_resources import get_distribution
+from importlib.metadata import version as get_version
 
-release = get_distribution('paquo').version
+release = get_version('paquo')
 version = '{}.{}.{}'.format(*release.split('.')[:3])
 
 # -- Path setup --------------------------------------------------------------
