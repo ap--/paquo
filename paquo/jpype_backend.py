@@ -27,7 +27,7 @@ from paquo._utils import QuPathVersion
 # types
 PathOrStr = Union[Path, str]
 
-__all__ = ["JClass", "start_jvm", "find_qupath"]
+__all__ = ["JClass", "start_jvm", "find_qupath", "get_qupath_dir"]
 
 JClass = jpype.JClass
 
@@ -171,6 +171,43 @@ def qupath_jvm_info_from_qupath_dir(qupath_dir: Path, jvm_options: list[str]) ->
     return QuPathJVMInfo(app_dir, runtime_dir, jvm_path, jvm_options)
 
 
+def _find_extension_jars(qupath_extensions: PathOrStr | Iterable[PathOrStr] | None) -> list[Path]:
+    """return all jar files, directories are searched including their subdirectories"""
+    if not qupath_extensions:
+        return []
+    if isinstance(qupath_extensions, (str, Path)):
+        qupath_extensions = [qupath_extensions]
+    jars: list[Path] = []
+    for path in (Path(p).expanduser().absolute() for p in qupath_extensions):  # jpype needs absolute paths
+        if path.is_file():
+            jars.append(path)
+        elif path.is_dir():
+            found = [
+                jar for jar in sorted(path.rglob("*.jar"))
+                if not jar.stem.endswith(("-javadoc", "-sources"))
+            ]
+            if not found:
+                warn(f"no QuPath extensions found in '{path}'", stacklevel=3)
+            jars.extend(found)
+        else:
+            raise FileNotFoundError(f"'{path}' does not exist. Check the setting 'qupath_extensions'")
+    return jars
+
+
+def get_qupath_dir() -> Path:
+    """return the directory of the QuPath that is currently in use
+
+    This can be used as value for the `qupath_dir` setting.
+    """
+    # ask Java, because the settings might have changed after the start of the JVM
+    general_tools = JClass("qupath.lib.common.GeneralTools")
+    location = general_tools.class_.getProtectionDomain().getCodeSource().getLocation()
+    app_dir = Path(str(JClass("java.io.File")(location.toURI()).getPath())).parent
+    if platform.system() == "Windows":
+        return app_dir.parent  # {qupath_dir}/app
+    return app_dir.parent.parent  # {qupath_dir}/lib/app or {qupath_dir}/Contents/app
+
+
 def _jvm_not_loadable_message(jvm_path: Path) -> str:
     """explain how to fix a JVM library that exists but can't be loaded"""
     machine = platform.machine()
@@ -218,6 +255,7 @@ def start_jvm(
 
     # For the time being, we assume qupath is our JVM of choice
     app_dir, runtime_dir, jvm_path, jvm_options = finder(**finder_kwargs)
+    extension_jars = _find_extension_jars(finder_kwargs.get("qupath_extensions"))
 
     patched_env: Callable[[], ContextManager[Any]]
     if platform.system() == "Windows":
@@ -263,6 +301,8 @@ def start_jvm(
 
     # This is not really needed, but beware we might need SL4J classes (see warning)
     jpype.addClassPath(str(app_dir / '*'))
+    for jar in extension_jars:
+        jpype.addClassPath(str(jar))
 
     with patched_env():
         try:

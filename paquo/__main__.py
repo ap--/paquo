@@ -39,6 +39,7 @@ subparsers = parser.add_subparsers(dest="cmd", title="paquo command")
 subcommand = functools.partial(subcommand, parent=subparsers)
 parser.add_argument('--version', action='store_true', help="print paquo version")
 parser.add_argument('--qupath-version', action='store_true', help="print qupath version")
+parser.add_argument('--qupath-dir', action='store_true', help="print the directory of the qupath in use")
 
 
 def main(commandline=None):
@@ -51,13 +52,17 @@ def main(commandline=None):
         args = parser.parse_args(commandline)
 
     if args.cmd is None:
-        if args.version or args.qupath_version:
+        if args.version or args.qupath_version or args.qupath_dir:
             if args.version:
                 from paquo import __version__
                 print(f"{__version__}")
             if args.qupath_version:
                 from paquo.java import qupath_version
                 print(f"{qupath_version!s}")
+            if args.qupath_dir:
+                import paquo.java  # noqa: F401  (starts the jvm)
+                from paquo.jpype_backend import get_qupath_dir
+                print(f"{get_qupath_dir()!s}")
             return 0
         else:
             parser.print_help()

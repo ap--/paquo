@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- added `qupath_extensions` setting to load QuPath extensions
+- added `paquo --qupath-dir` and `paquo.jpype_backend.get_qupath_dir` to get the directory of the QuPath in use
 - added `QuPathProjectImageEntry.run_script` to run Groovy scripts, for example for cell detection
 - added `QuPathProject.scripts` to read, add and remove the scripts of a project
 - added `QuPathProjectImageEntry.to_label_image` and `add_label_image` to export annotations as masks, and to create annotations or detections from masks

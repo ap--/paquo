@@ -27,6 +27,7 @@ _PAQUO_FIX_CONFIG_KEYS = {
     "_qupath_search_dir_regex",
     "_qupath_search_conda",
     "_qupath_prefer_conda",
+    "_qupath_extensions",
     "_java_opts",
     "_jvm_path_override",
     "_safe_truncate",
@@ -80,6 +81,7 @@ def _get_settings() -> Dynaconf:
             validators=[
                 Validator("java_opts", is_type_of=(list, tuple, str)),
                 Validator("qupath_search_dirs", is_type_of=(list, tuple, str)),
+                Validator("qupath_extensions", is_type_of=(list, tuple, str)),
                 Validator("qupath_search_conda", is_type_of=(bool, int), is_in=(0, 1)),
                 Validator("qupath_prefer_conda", is_type_of=(bool, int), is_in=(0, 1)),
                 Validator("safe_truncate", is_type_of=(bool, int), is_in=(0, 1)),

@@ -48,6 +48,12 @@ def test_version():
     assert run(main, ['--version']) == (0, __version__)
 
 
+def test_qupath_version_and_dir(qupath_version):
+    from paquo.jpype_backend import get_qupath_dir
+    expected = f"{qupath_version}\n{get_qupath_dir()}"
+    assert run(main, ['--qupath-version', '--qupath-dir']) == (0, expected)
+
+
 def test_config_cmd(tmp_path):
     assert main(['config']) == 0  # shows help
 

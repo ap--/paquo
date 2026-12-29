@@ -1,10 +1,21 @@
+import json
+import os
+import subprocess
+import sys
+import zipfile
 from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
 
 # noinspection PyProtectedMember
-from paquo.jpype_backend import QuPathJVMInfo, start_jvm, find_qupath, qupath_jvm_info_from_qupath_dir, _conda_qupath_dir
+from paquo.jpype_backend import QuPathJVMInfo
+from paquo.jpype_backend import _conda_qupath_dir
+from paquo.jpype_backend import _find_extension_jars
+from paquo.jpype_backend import find_qupath
+from paquo.jpype_backend import get_qupath_dir
+from paquo.jpype_backend import qupath_jvm_info_from_qupath_dir
+from paquo.jpype_backend import start_jvm
 
 
 def test_start_jvm_run_twice():
@@ -89,3 +100,52 @@ def test_start_jvm_reports_errors(monkeypatch, tmp_path, error, jvm_exists, expe
 
     with pytest.raises(expected, match=match):
         start_jvm(finder=lambda: QuPathJVMInfo(tmp_path, tmp_path, jvm_path, []))
+
+
+def test_get_qupath_dir(qupath_version):
+    # usable as qupath_dir setting
+    info = qupath_jvm_info_from_qupath_dir(get_qupath_dir(), [])
+    assert info.app_dir.is_dir()
+
+
+def test_find_extension_jars(tmp_path):
+    names = ["a.jar", "catalog/b.jar", "catalog/docs/b-javadoc.jar", "catalog/docs/b-sources.jar", "README.txt"]
+    for name in names:
+        path = tmp_path / "extensions" / name
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.touch()
+    directory = tmp_path / "extensions"
+    a, b = directory / "a.jar", directory / "catalog" / "b.jar"
+
+    assert _find_extension_jars("") == _find_extension_jars([]) == _find_extension_jars(None) == []
+    assert _find_extension_jars(str(a)) == [a]
+    assert _find_extension_jars([str(b), str(a)]) == [b, a]
+    assert _find_extension_jars([str(directory)]) == [a, b]
+
+    with pytest.raises(FileNotFoundError, match="missing.jar.*qupath_extensions"):
+        _find_extension_jars([str(tmp_path / "missing.jar")])
+    (tmp_path / "empty").mkdir()
+    with pytest.warns(UserWarning, match="no QuPath extensions found"):
+        assert _find_extension_jars(str(tmp_path / "empty")) == []
+
+
+def test_extensions_are_loaded(tmp_path, monkeypatch):
+    with zipfile.ZipFile(tmp_path / "extension.jar", "w") as jar:
+        jar.writestr("paquo-test-extension.txt", "hello")
+    code = (
+        "from paquo.java import JClass; "
+        "print(JClass('java.lang.ClassLoader').getSystemResource('paquo-test-extension.txt') is not None)"
+    )
+
+    def run(**env):
+        # extensions can only be loaded when the jvm starts
+        process = subprocess.run(
+            [sys.executable, "-c", code], env={**os.environ, **env}, capture_output=True, text=True, check=True
+        )
+        return process.stdout.split()[-1]
+
+    assert run() == "False"
+    assert run(PAQUO_QUPATH_EXTENSIONS=json.dumps([str(tmp_path)])) == "True"
+    # relative to the current directory
+    monkeypatch.chdir(tmp_path)
+    assert run(PAQUO_QUPATH_EXTENSIONS='["extension.jar"]') == "True"
