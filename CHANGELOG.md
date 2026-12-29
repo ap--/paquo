@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Fixes
 - setting the class, name, locked state or measurements of an object no longer moves it to the root of the hierarchy
+- errors when starting the JVM are now reported, instead of failing later with `JVMNotRunning`
 - changes to an annotation's description, and to objects returned by `add_annotation` and friends, are now always saved
 
 ## [0.9.1] - 2026-12-23

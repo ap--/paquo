@@ -171,6 +171,28 @@ def qupath_jvm_info_from_qupath_dir(qupath_dir: Path, jvm_options: list[str]) ->
     return QuPathJVMInfo(app_dir, runtime_dir, jvm_path, jvm_options)
 
 
+def _jvm_not_loadable_message(jvm_path: Path) -> str:
+    """explain how to fix a JVM library that exists but can't be loaded"""
+    machine = platform.machine()
+    msg = textwrap.dedent(f"""\
+    Python can't load the Java Virtual Machine at:
+      {jvm_path}
+    Most likely Python and the JVM have different architectures. Your Python is {machine}.
+
+    paquo uses the JVM that ships with QuPath, unless 'jvm_path_override' is set. Either
+    - use a QuPath for {machine}. `paquo get_qupath` downloads the one matching your Python
+    - or use a Python with the same architecture as your QuPath
+    - or install a JVM for {machine} (https://adoptium.net) and set its path in `.paquo.toml`
+    """)
+    if platform.system() == "Darwin":
+        msg += textwrap.dedent("""\
+
+        For example:
+        jvm_path_override = "/Library/Java/JavaVirtualMachines/temurin-25.jdk/Contents/Home/lib/libjli.dylib"
+        """)
+    return msg
+
+
 # stores qupath version to handle consecutive calls to start_jvm
 _QUPATH_VERSION: QuPathVersion | None = None
 
@@ -251,29 +273,10 @@ def start_jvm(
                 convertStrings=False
             )
         except OSError as err:
-            if (
-                err.errno == 0
-                and "JVM DLL not found:" in str(err)
-                and jvm_path.is_file()
-                and platform.uname().machine == "arm64"
-            ):
-                msg = textwrap.dedent("""\
-                Probably a JVM and Python architecture issue on M1:
-                You can fix this by running a JVM with the same architecture as your
-                Python interpreter. Usually paquo uses the JVM that ships with QuPath,
-                but you can override this by setting 'jvm_path_override' in `.paquo.toml`
-
-                In case you are running an arm64 Python interpreter on your mac try
-                installing an arm jvm from
-                https://www.azul.com/downloads/?version=java-17-lts&os=macos&architecture=arm-64-bit&package=jdk
-                ```
-                $ cat .paquo.toml
-                # use the path to libjli.dylib valid on your machine:
-                jvm_path_override = "/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/lib/libjli.dylib"
-                ```
-                If this doesn't work, please open an issue on github.
-                """)
-                raise RuntimeError(msg) from err
+            # jpype also reports "not found" if the library exists but can't be loaded
+            if "JVM DLL not found:" in str(err) and jvm_path.is_file():
+                raise RuntimeError(_jvm_not_loadable_message(jvm_path)) from err
+            raise
         except RuntimeError as jvm_error:  # pragma: no cover
             # there's a chance that this RuntimeError occurred because a user provided
             # jvm_option is incorrect. let's try if that is the case and crash with a
