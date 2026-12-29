@@ -159,6 +159,27 @@ def _stash_project_files(project_dir: pathlib.Path):
     # done
 
 
+def _project_file_hint(project_file: pathlib.Path) -> str:
+    """suggest how to fix a missing or broken project file"""
+    project_dir = project_file.parent
+    if not project_dir.is_dir():
+        return "The directory does not exist."
+    hints = []
+    others = sorted(f.name for f in project_dir.glob("*.qpproj") if f != project_file)
+    if others:
+        hints.append(f"Did you mean one of the other project files in this directory: {', '.join(others)}?")
+    backup = project_file.with_name(f"{project_file.name}.backup")
+    if backup.is_file():
+        # QuPath keeps the previous version of the project file
+        hints.append(f"To restore the previous version, rename '{backup.name}' to '{project_file.name}'.")
+    if not hints and (project_dir / "data").is_dir():
+        hints.append(
+            "The directory contains image data of a QuPath project, but no project file. "
+            "Maybe the project was never saved, or the project file was moved."
+        )
+    return "\n".join(hints)
+
+
 def _cant_open_image_message(image_id: SimpleFileImageId, reason: str) -> str:
     return (
         f"QuPath can't open '{image_id}': {reason}\n"
@@ -229,7 +250,7 @@ class QuPathProject:
         self._readonly = mode == "r"
 
         if mode in {"r", "r+"} and not _exists:
-            raise FileNotFoundError(p)
+            raise FileNotFoundError(f"{p}\n{_project_file_hint(p)}".rstrip())
         elif mode in {"x", "x+"} and _exists:
             raise FileExistsError(p)
         elif mode in {"w", "w+"}:
@@ -257,13 +278,20 @@ class QuPathProject:
                 cm = nullcontext
 
             with redirect(stderr=True, stdout=True), cm(self._readonly):
-                project = ProjectIO.loadProject(File(str(p)), BufferedImage)
+                try:
+                    project = ProjectIO.loadProject(File(str(p)), BufferedImage)
+                except JavaException as err:
+                    raise OSError(f"can't read project file '{p}': {err}\n{_project_file_hint(p)}".rstrip()) from err
         else:
             p_dir = p.parent
             p_dir.mkdir(parents=True, exist_ok=True)
-            for f in p_dir.iterdir():
-                if not f.match("*.backup"):
-                    raise ValueError("will only create projects in empty directories")
+            existing = sorted(f.name for f in p_dir.iterdir() if not f.match("*.backup"))
+            if existing:
+                msg = f"can't create a project in '{p_dir}': the directory is not empty, it contains: "
+                msg += ", ".join(existing[:5])
+                if len(existing) > 5:
+                    msg += f", ... ({len(existing)} in total)"
+                raise ValueError(f"{msg}\n{_project_file_hint(p)}".rstrip())
             with redirect(stderr=True, stdout=True):
                 project = Projects.createProject(File(str(p_dir)), BufferedImage)
 
