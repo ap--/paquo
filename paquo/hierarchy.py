@@ -120,7 +120,8 @@ class PathObjectProxy(Sequence[PathROIObjectType], MutableSet[PathROIObjectType]
         try:
             add_objects(path_objects)
         finally:
-            self._list_invalidate_cache()
+            # noinspection PyProtectedMember
+            self._hierarchy._invalidate_proxy_caches()
         return self
     update = __ior__
 
@@ -133,63 +134,20 @@ class PathObjectProxy(Sequence[PathROIObjectType], MutableSet[PathROIObjectType]
         try:
             self._java_hierarchy.removeObjects(path_objects, True)
         finally:
-            self._list_invalidate_cache()
+            # noinspection PyProtectedMember
+            self._hierarchy._invalidate_proxy_caches()
         return self
 
-    if compatibility.supports_newer_addobject_and_pathclass:
-        def add(self, x: PathROIObjectType) -> None:
-            """adds a new path object to the proxy"""
-            if self._mask:
-                raise OSError("cannot modify view")
-            if self._readonly:
-                raise OSError("project in readonly mode")
-            if not isinstance(x, self._paquo_cls):
-                raise TypeError(f"requires {self._paquo_cls.__name__} instance got {x.__class__.__name__}")
-            try:
-                if self._hierarchy.autoflush:
-                    self._java_hierarchy.addObject(x.java_object, True)
-                else:
-                    self._java_hierarchy.addObject(x.java_object, False)
-            finally:
-                self._list_invalidate_cache()
-
-    else:
-        def add(self, x: PathROIObjectType) -> None:
-            """adds a new path object to the proxy"""
-            if self._mask:
-                raise OSError("cannot modify view")
-            if self._readonly:
-                raise OSError("project in readonly mode")
-            if not isinstance(x, self._paquo_cls):
-                raise TypeError(f"requires {self._paquo_cls.__name__} instance got {x.__class__.__name__}")
-            try:
-                if self._hierarchy.autoflush:
-                    self._java_hierarchy.addPathObject(x.java_object)
-                else:
-                    self._java_hierarchy.addPathObjectWithoutUpdate(x.java_object)
-            finally:
-                self._list_invalidate_cache()
-
-    def _object_updated(self, x: PathROIObjectType, *, roi_changed: bool = False) -> None:
-        """internal: update callback for the path objects in this proxy"""
-        if roi_changed:
-            # QuPath requires reinserting an object if its roi changed
-            if x in self:  # it might have been removed
-                self.add(x)
-            return
+    def add(self, x: PathROIObjectType) -> None:
+        """adds a new path object to the proxy"""
         if self._mask:
             raise OSError("cannot modify view")
         if self._readonly:
             raise OSError("project in readonly mode")
-        if self._hierarchy.autoflush:
-            # reinserting would move the object to the root of the hierarchy, but
-            # without an event the image data won't be marked as changed
-            self._java_hierarchy.fireObjectsChangedEvent(self._java_hierarchy, [x.java_object])
-
-    def _add_connected(self, x: _T) -> _T:
-        """internal: add a path object and return it with a connected update callback"""
-        self.add(x)  # type: ignore[arg-type]
-        return type(x)(x.java_object, update_callback=self._object_updated)
+        if not isinstance(x, self._paquo_cls):
+            raise TypeError(f"requires {self._paquo_cls.__name__} instance got {x.__class__.__name__}")
+        # noinspection PyProtectedMember
+        self._hierarchy._insert(x)
 
     def discard(self, x: PathROIObjectType) -> None:
         """discard a path object from the proxy"""
@@ -205,7 +163,8 @@ class PathObjectProxy(Sequence[PathROIObjectType], MutableSet[PathROIObjectType]
             else:
                 self._java_hierarchy.removeObjectWithoutUpdate(x.java_object, True)
         finally:
-            self._list_invalidate_cache()
+            # noinspection PyProtectedMember
+            self._hierarchy._invalidate_proxy_caches()
 
     def clear(self) -> None:
         """clear all path objects from the proxy"""
@@ -216,24 +175,22 @@ class PathObjectProxy(Sequence[PathROIObjectType], MutableSet[PathROIObjectType]
         try:
             self._java_hierarchy.removeObjects(self._list, True)
         finally:
-            self._list_invalidate_cache()
+            # noinspection PyProtectedMember
+            self._hierarchy._invalidate_proxy_caches()
 
     def __contains__(self, x: Any) -> bool:
         """test if path object is in proxy"""
-        # ... inHierarchy is private
-        # return bool(self._java_hierarchy.inHierarchy(x.java_object))
         if not isinstance(x, self._paquo_cls):
             return False
-        while x.parent is not None:
-            x = x.parent
-        return bool(x.java_object == self._java_hierarchy.getRootObject())
+        # noinspection PyProtectedMember
+        return self._hierarchy._is_attached(x)
 
     def __len__(self) -> int:
         return len(self._list)
 
     def __iter__(self: "PathObjectProxy") -> Iterator[PathROIObjectType]:
         for obj in self._list:
-            yield self._paquo_cls(obj, update_callback=self._object_updated)
+            yield self._paquo_cls(obj, update_callback=self._hierarchy._object_updated)
 
     @overload
     def __getitem__(self, i: int) -> PathROIObjectType: ...
@@ -244,7 +201,7 @@ class PathObjectProxy(Sequence[PathROIObjectType], MutableSet[PathROIObjectType]
 
     def __getitem__(self, i):
         if isinstance(i, int):
-            return self._paquo_cls(self._list[i], update_callback=self._object_updated)
+            return self._paquo_cls(self._list[i], update_callback=self._hierarchy._object_updated)
         elif isinstance(i, slice):
             if self._mask is None:
                 mask = i
@@ -337,10 +294,88 @@ class QuPathPathObjectHierarchy:
         root = self.java_object.getRootObject()
         self.java_object.fireHierarchyChangedEvent(root)
         if invalidate_proxy_cache:
-            self._annotations._list_invalidate_cache()
-            self._detections._list_invalidate_cache()
-            self._cells._list_invalidate_cache()
-            self._tiles._list_invalidate_cache()
+            self._invalidate_proxy_caches()
+
+    # noinspection PyProtectedMember
+    def _invalidate_proxy_caches(self) -> None:
+        # adding, removing or moving an object can affect all proxies
+        self._annotations._list_invalidate_cache()
+        self._detections._list_invalidate_cache()
+        self._cells._list_invalidate_cache()
+        self._tiles._list_invalidate_cache()
+
+    def _is_attached(self, x: _PathROIObject) -> bool:
+        """internal: test if the object is part of this hierarchy"""
+        # PathObjectHierarchy.inHierarchy is private
+        java_object = x.java_object
+        while (parent := java_object.getParent()) is not None:
+            java_object = parent
+        return bool(java_object == self.java_object.getRootObject())
+
+    def _insert(self, x: _PathROIObject, parent: _PathROIObject | None = None) -> None:
+        """internal: insert below the parent, or below the root object if parent is None"""
+        java_hierarchy = self.java_object
+        try:
+            if compatibility.supports_newer_addobject_and_pathclass:
+                if parent is None:
+                    java_hierarchy.addObject(x.java_object, self.autoflush)
+                else:
+                    java_hierarchy.addObjectBelowParent(parent.java_object, x.java_object, self.autoflush)
+            else:
+                if parent is not None:
+                    java_hierarchy.addPathObjectBelowParent(parent.java_object, x.java_object, self.autoflush)
+                elif self.autoflush:
+                    java_hierarchy.addPathObject(x.java_object)
+                else:
+                    java_hierarchy.addPathObjectWithoutUpdate(x.java_object)
+        finally:
+            self._invalidate_proxy_caches()
+
+    def _add_connected(self, x: _T, parent: _PathROIObject | None) -> _T:
+        """internal: add a path object and return it with a connected update callback"""
+        self._insert(x, parent)
+        return type(x)(x.java_object, update_callback=self._object_updated)
+
+    def _object_updated(self, x: _PathROIObject, *, roi_changed: bool = False) -> None:
+        """internal: update callback for the path objects in this hierarchy"""
+        if self._readonly:
+            raise OSError("project in readonly mode")
+        if roi_changed:
+            # QuPath requires reinserting an object if its roi changed
+            if self._is_attached(x):  # it might have been removed
+                self._insert(x)
+        elif self.autoflush:
+            # reinserting would move the object to the root of the hierarchy, but
+            # without an event the image data won't be marked as changed
+            self.java_object.fireObjectsChangedEvent(self.java_object, [x.java_object])
+
+    def _check_parent(self, parent: _PathROIObject | None) -> None:
+        if parent is None:
+            return
+        if not isinstance(parent, _PathROIObject):
+            raise TypeError(f"parent requires a path object, got {type(parent).__name__}")
+        if not self._is_attached(parent):
+            raise ValueError("parent is not part of this hierarchy")
+
+    def resolve_hierarchy(self) -> None:
+        """set the parents of all objects based on their location
+
+        This is the same as "Resolve hierarchy" in QuPath: annotations become
+        children of the smallest annotation that completely contains them, and
+        detections of the smallest annotation that contains their centroid.
+
+        Notes
+        -----
+        Objects that were added below a specific parent are moved too, if the
+        parent doesn't contain them. The order of `annotations` and `detections`
+        can change, so don't rely on an index from before calling this method.
+        """
+        if self._readonly:
+            raise OSError("project in readonly mode")
+        try:
+            self.java_object.resolveHierarchy()
+        finally:
+            self._invalidate_proxy_caches()
 
     @property
     def root(self) -> QuPathPathAnnotationObject:
@@ -351,7 +386,8 @@ class QuPathPathObjectHierarchy:
         attached to this hierarchy.
         """
         root = self.java_object.getRootObject()
-        return QuPathPathAnnotationObject(root)  # todo: specialize...
+        # todo: specialize...
+        return QuPathPathAnnotationObject(root, update_callback=self._object_updated)
 
     @property
     def annotations(self) -> PathObjectProxy[QuPathPathAnnotationObject]:
@@ -363,15 +399,24 @@ class QuPathPathObjectHierarchy:
                        path_class: QuPathPathClass | None = None,
                        measurements: dict | None = None,
                        *,
-                       path_class_probability: float = math.nan) -> QuPathPathAnnotationObject:
-        """convenience method for adding annotations"""
+                       path_class_probability: float = math.nan,
+                       parent: _PathROIObject | None = None) -> QuPathPathAnnotationObject:
+        """convenience method for adding annotations
+
+        Parameters
+        ----------
+        parent:
+            an object of this hierarchy. The new object is added as its child,
+            even if it's outside of the parent. Default is the root object.
+        """
         if self._readonly:
             raise OSError("project in readonly mode")
+        self._check_parent(parent)
         obj = QuPathPathAnnotationObject.from_shapely(
             roi, path_class, measurements,
             path_class_probability=path_class_probability
         )
-        return self._annotations._add_connected(obj)
+        return self._add_connected(obj, parent)
 
     @property
     def detections(self) -> PathObjectProxy[QuPathPathDetectionObject]:
@@ -383,20 +428,28 @@ class QuPathPathObjectHierarchy:
                       path_class: QuPathPathClass | None = None,
                       measurements: dict | None = None,
                       *,
-                      path_class_probability: float = math.nan) -> QuPathPathDetectionObject:
-        if self._readonly:
-            raise OSError("project in readonly mode")
+                      path_class_probability: float = math.nan,
+                      parent: _PathROIObject | None = None) -> QuPathPathDetectionObject:
         """convenience method for adding detections
+
+        Parameters
+        ----------
+        parent:
+            an object of this hierarchy. The new object is added as its child,
+            even if it's outside of the parent. Default is the root object.
 
         Notes
         -----
         these will be added to self.detections
         """
+        if self._readonly:
+            raise OSError("project in readonly mode")
+        self._check_parent(parent)
         obj = QuPathPathDetectionObject.from_shapely(
             roi, path_class, measurements,
             path_class_probability=path_class_probability
         )
-        return self._detections._add_connected(obj)
+        return self._add_connected(obj, parent)
 
     @property
     def tiles(self) -> PathObjectProxy[QuPathPathTileObject]:
@@ -408,8 +461,15 @@ class QuPathPathObjectHierarchy:
                  path_class: QuPathPathClass | None = None,
                  measurements: dict | None = None,
                  *,
-                 path_class_probability: float = math.nan) -> QuPathPathTileObject:
+                 path_class_probability: float = math.nan,
+                 parent: _PathROIObject | None = None) -> QuPathPathTileObject:
         """convenience method for adding tile detections
+
+        Parameters
+        ----------
+        parent:
+            an object of this hierarchy. The new object is added as its child,
+            even if it's outside of the parent. Default is the root object.
 
         Notes
         -----
@@ -417,11 +477,12 @@ class QuPathPathObjectHierarchy:
         """
         if self._readonly:
             raise OSError("project in readonly mode")
+        self._check_parent(parent)
         obj = QuPathPathTileObject.from_shapely(
             roi, path_class, measurements,
             path_class_probability=path_class_probability
         )
-        return self._detections._add_connected(obj)
+        return self._add_connected(obj, parent)
 
     @property
     def cells(self) -> PathObjectProxy[QuPathPathCellObject]:
@@ -434,8 +495,15 @@ class QuPathPathObjectHierarchy:
                  measurements: dict | None = None,
                  *,
                  path_class_probability: float = math.nan,
-                 nucleus_roi: BaseGeometry) -> QuPathPathCellObject:
+                 nucleus_roi: BaseGeometry,
+                 parent: _PathROIObject | None = None) -> QuPathPathCellObject:
         """convenience method for adding cell detections
+
+        Parameters
+        ----------
+        parent:
+            an object of this hierarchy. The new object is added as its child,
+            even if it's outside of the parent. Default is the root object.
 
         Notes
         -----
@@ -443,12 +511,13 @@ class QuPathPathObjectHierarchy:
         """
         if self._readonly:
             raise OSError("project in readonly mode")
+        self._check_parent(parent)
         obj = QuPathPathCellObject.from_shapely(
             roi, path_class, measurements,
             path_class_probability=path_class_probability,
             nucleus_roi=nucleus_roi
         )
-        return self._detections._add_connected(obj)
+        return self._add_connected(obj, parent)
 
     def to_geojson(self) -> list:
         """return all annotations as a list of geojson features"""

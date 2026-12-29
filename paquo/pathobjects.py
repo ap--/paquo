@@ -282,13 +282,23 @@ class _PathROIObject:
             self._update_callback(self)
 
     @property
-    def parent(self: PathROIObjectType) -> PathROIObjectType | None:
-        """the annotation object's parent annotation object"""
+    def parent(self) -> "_PathROIObject | None":
+        """the parent object, or None if the object isn't part of a hierarchy
+
+        Objects at the top level have the root object of the hierarchy as parent.
+        """
         parent = self.java_object.getParent()
-        if not parent:
+        if parent is None:
             return None
-        # fixme: Is this true? Or do we need to dynamically cast to the right subclass
-        return self.__class__(parent)
+        return _path_object_from_java(parent, update_callback=self._update_callback)
+
+    @property
+    def children(self) -> "tuple[_PathROIObject, ...]":
+        """the direct children of this object"""
+        return tuple(
+            _path_object_from_java(child, update_callback=self._update_callback)
+            for child in self.java_object.getChildObjects()
+        )
 
     @property
     def roi(self) -> BaseGeometry:
@@ -458,3 +468,18 @@ class QuPathPathCellObject(QuPathPathDetectionObject):
         if measurements is not None:
             obj.measurements.update(measurements)
         return obj
+
+
+def _path_object_from_java(
+    java_object: PathROIObject,
+    *,
+    update_callback: Callable[..., None] | None = None,
+) -> _PathROIObject:
+    """wrap a java object with the matching paquo class"""
+    cls: type[_PathROIObject]
+    # subclasses have to be tested before their base class
+    for cls in (QuPathPathCellObject, QuPathPathTileObject, QuPathPathDetectionObject):
+        if isinstance(java_object, cls.java_class):
+            return cls(java_object, update_callback=update_callback)
+    # annotations and the root object
+    return QuPathPathAnnotationObject(java_object, update_callback=update_callback)

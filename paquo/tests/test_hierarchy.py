@@ -9,12 +9,16 @@ from typing import TypeVar
 import pytest
 import shapely.geometry
 from shapely.geometry import Polygon
+from shapely.geometry import box
 
 from paquo._utils import QuPathVersion
 from paquo.classes import QuPathPathClass
 from paquo.hierarchy import QuPathPathObjectHierarchy
 from paquo.images import QuPathImageType
-from paquo.pathobjects import QuPathPathAnnotationObject, _PathROIObject, QuPathPathDetectionObject
+from paquo.pathobjects import QuPathPathAnnotationObject
+from paquo.pathobjects import QuPathPathCellObject
+from paquo.pathobjects import QuPathPathDetectionObject
+from paquo.pathobjects import _PathROIObject
 from paquo.projects import QuPathProject
 
 
@@ -401,7 +405,7 @@ def nested_hierarchy():
     inner = h.add_annotation(Polygon.from_bounds(10, 10, 50, 50))
     inner.name = "inner"
     h.add_detection(Polygon.from_bounds(20, 20, 30, 30))
-    h.java_object.resolveHierarchy()
+    h.resolve_hierarchy()
     yield h
 
 
@@ -430,12 +434,114 @@ def test_modifying_objects_keeps_hierarchy(nested_hierarchy, modify, autoflush):
     assert detection.parent.java_object == inner.java_object
 
 
+def test_modify_objects_of_readonly_proxies_and_slices(tmp_path, svs_small):
+    with QuPathProject(tmp_path / "project", mode="x") as qp:
+        h = qp.add_image(svs_small).hierarchy
+        parent = h.add_annotation(box(0, 0, 100, 100))
+        h.add_cell(box(0, 0, 10, 10), nucleus_roi=box(1, 1, 5, 5), parent=parent)
+        h.add_tile(box(0, 0, 10, 10), parent=parent)
+        qp.save()
+        h.cells[0].name = "cell"
+        h.tiles[0].parent.name = "parent"
+        h.annotations[:1][0].locked = True
+        for child in h.annotations[:1][0].children:
+            child.measurements["m"] = 1.0
+        assert len(h) == 3
+
+    with QuPathProject(tmp_path / "project", mode="r") as qp:
+        h = qp.images[0].hierarchy
+        assert h.cells[0].name == "cell"
+        assert h.annotations[0].name == "parent"
+        assert h.annotations[0].locked
+        assert [d.measurements["m"] for d in h.detections] == [1.0, 1.0]
+
+
 def test_modifying_removed_object_does_not_add_it(empty_hierarchy):
     annotation = empty_hierarchy.add_annotation(Polygon.from_bounds(0, 0, 10, 10))
     empty_hierarchy.annotations.discard(annotation)
     annotation.name = "removed"
     annotation.update_roi(Polygon.from_bounds(0, 0, 20, 20))
     assert len(empty_hierarchy) == 0
+
+
+def test_resolve_hierarchy(empty_hierarchy):
+    h = empty_hierarchy
+    small = h.add_annotation(box(10, 10, 20, 20))
+    big = h.add_annotation(box(0, 0, 100, 100))
+    overlapping = h.add_annotation(box(90, 90, 120, 120))
+    # detections only need to have their centroid in the parent
+    detection = h.add_detection(box(95, 40, 104, 50))
+    assert all(obj.parent.java_object == h.root.java_object for obj in [small, big, overlapping, detection])
+
+    h.resolve_hierarchy()
+
+    assert {c.java_object for c in h.root.children} == {big.java_object, overlapping.java_object}
+    assert {c.java_object for c in big.children} == {small.java_object, detection.java_object}
+    assert small.parent.java_object == big.java_object
+
+
+def test_add_objects_below_parent(tmp_path, svs_small):
+    with QuPathProject(tmp_path / "project", mode="x") as qp:
+        h = qp.add_image(svs_small).hierarchy
+        assert len(h.cells) == len(h.tiles) == 0
+        parent = h.add_annotation(box(0, 0, 100, 100))
+        parent.name = "parent"
+        # the parent is used, even if it doesn't contain the object
+        h.add_annotation(box(200, 200, 300, 300), parent=parent)
+        h.add_detection(box(0, 0, 10, 10), parent=parent)
+        h.add_tile(box(0, 0, 10, 10), parent=parent)
+        with h.no_autoflush():
+            cell = h.add_cell(box(0, 0, 10, 10), nucleus_roi=box(1, 1, 5, 5), parent=parent)
+        h.add_detection(box(1, 1, 2, 2), parent=cell)
+        assert len(h.cells) == len(h.tiles) == 1
+
+    with QuPathProject(tmp_path / "project", mode="r") as qp:
+        h = qp.images[0].hierarchy
+        parent, = h.root.children
+        assert parent.name == "parent"
+        assert sorted(type(c).__name__ for c in parent.children) == [
+            "QuPathPathAnnotationObject",
+            "QuPathPathCellObject",
+            "QuPathPathDetectionObject",
+            "QuPathPathTileObject",
+        ]
+        cell, = (c for c in parent.children if isinstance(c, QuPathPathCellObject))
+        child, = cell.children
+        assert isinstance(child.parent, QuPathPathCellObject)
+        assert child.parent.parent.java_object == parent.java_object
+
+
+def test_add_objects_below_invalid_parent(empty_hierarchy):
+    h = empty_hierarchy
+    with pytest.raises(TypeError, match="requires a path object"):
+        # noinspection PyTypeChecker
+        h.add_annotation(box(0, 0, 1, 1), parent="abc")
+    detached = QuPathPathAnnotationObject.from_shapely(box(0, 0, 10, 10))
+    assert detached.parent is None
+    with pytest.raises(ValueError, match="not part of this hierarchy"):
+        h.add_annotation(box(0, 0, 1, 1), parent=detached)
+    assert len(h) == 0
+
+
+def test_modify_objects_via_parent_and_children(tmp_path, svs_small):
+    with QuPathProject(tmp_path / "project", mode="x") as qp:
+        h = qp.add_image(svs_small).hierarchy
+        parent = h.add_annotation(box(0, 0, 100, 100))
+        h.add_detection(box(0, 0, 10, 10), parent=parent)
+
+    with QuPathProject(tmp_path / "project", mode="r+") as qp:
+        qp.images[0].hierarchy.detections[0].parent.name = "changed"
+
+    with QuPathProject(tmp_path / "project", mode="r+") as qp:
+        parent, = qp.images[0].hierarchy.root.children
+        assert parent.name == "changed"
+        parent.children[0].update_roi(box(5, 5, 20, 20))
+
+    with QuPathProject(tmp_path / "project", mode="r") as qp:
+        detection, = qp.images[0].hierarchy.detections
+        assert detection.roi.equals(box(5, 5, 20, 20))
+        with pytest.raises(OSError):
+            detection.parent.name = "readonly"
 
 
 def test_modifications_after_save_are_persisted(tmp_path, svs_small):

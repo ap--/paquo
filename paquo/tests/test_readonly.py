@@ -256,6 +256,8 @@ def test_hierarchy(readonly_project):
             h.callmethod("add_cell", '--placeholder--', nucleus_roi='--placeholder--')
         with pytest.raises(IOError):
             h.callmethod("load_geojson", '--placeholder--')
+        with pytest.raises(IOError):
+            h.callmethod("resolve_hierarchy")
 
         # autoflush has no influence
         h.setattr("autoflush", False)
