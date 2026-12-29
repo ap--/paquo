@@ -22,6 +22,7 @@ from typing import overload
 from paquo import settings
 from paquo._logging import get_logger
 from paquo._logging import redirect
+from paquo._scripts import ProjectScripts
 from paquo._utils import make_backup_filename
 from paquo.classes import QuPathPathClass
 from paquo.images import ImageProvider
@@ -574,6 +575,15 @@ class QuPathProject:
             raise AttributeError("project in readonly mode")
         pcs = [pc.java_object for pc in path_classes]
         self.java_object.setPathClasses(pcs)
+
+    @property
+    def scripts(self) -> ProjectScripts:
+        """the groovy scripts stored in the project, as a dict-like proxy
+
+        The keys are the names shown in QuPath's "Project scripts" menu, and the
+        values are the source code. Changes are written immediately.
+        """
+        return ProjectScripts(self)
 
     @property
     def path(self) -> pathlib.Path:
