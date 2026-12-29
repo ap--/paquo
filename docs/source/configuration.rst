@@ -69,8 +69,9 @@ want it to be.
     PAQUO_QUPATH_PREFER_CONDA = :code:`true`
         should the conda installed QuPath be preferred over another locally installed QuPath
 
-    PAQUO_JAVA_OPTS = :code:`["-XX:MaxRAMPercentage=50",]`
-        a list of JVM options passed to the java virtual machine
+    PAQUO_JAVA_OPTS = :code:`["-XX:MaxRAMPercentage=50", "-XX:ErgoHeapSizeLimit=16g"]`
+        a list of JVM options passed to the java virtual machine. See :ref:`Memory usage` for how to change
+        the memory limit.
 
     PAQUO_JVM_PATH_OVERRIDE = :code:`""`
         path to a JVM library (`libjvm.so`, `libjli.dylib` or `jvm.dll`) that is used instead of the one
@@ -84,6 +85,30 @@ want it to be.
 
     PAQUO_WARN_MICROSOFT_STORE_PYTHON = :code:`true`
         windows only, warn if paquo is run via a microsoft store python
+
+
+Memory usage
+------------
+
+Importing `paquo` starts Java inside your Python process. By default Java can use up to half of the available
+memory, but at most 16GB. Most of it is only reserved, so tools like `top` show a high virtual memory usage
+(`VIRT`), while the memory that's really used (`RES`) is much lower.
+
+If Java runs out of memory (:code:`java.lang.OutOfMemoryError`) raise the limit. If you're on a cluster that limits
+the virtual memory of your jobs, or if you need the memory for other things, lower it:
+
+.. code-block:: toml
+
+    # .paquo.toml
+    java_opts = ["-Xmx4g"]
+
+or for a single run:
+
+.. code-block:: console
+
+    user@computer:~$ PAQUO_JAVA_OPTS="-Xmx4g" python my_script.py
+
+Java needs roughly 3GB of virtual memory in addition to this limit.
 
 
 Verifying the config
@@ -103,7 +128,7 @@ which will output something like the following to the console, and represents yo
     qupath_search_dir_regex = "(?i)qupath.*"
     qupath_search_conda = true
     qupath_prefer_conda = true
-    java_opts = [ "-XX:MaxRAMPercentage=50",]
+    java_opts = [ "-XX:MaxRAMPercentage=50", "-XX:ErgoHeapSizeLimit=16g",]
     mock_backend = false
 
 .. note::
