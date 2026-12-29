@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- added `QuPathProjectImageEntry.to_label_image` and `add_label_image` to export annotations as masks, and to create annotations or detections from masks
+- added `image_plane` option to `from_shapely` to create objects on other z-slices and timepoints
 - added `QuPathProjectImageEntry.read_region` to read image pixels as numpy arrays, and `channel_names`
 - added `parent` option to `add_annotation`, `add_detection`, `add_tile` and `add_cell` to add objects as children of other objects
 - added `QuPathPathObjectHierarchy.resolve_hierarchy` to set the parents of all objects based on their location
@@ -17,11 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - `numpy` is now a direct dependency. It was already installed with `shapely`
+- requires `shapely>=2`
 - opening a missing or broken project explains what's wrong and how to fix it. Broken project files raise an `OSError`
 - `QuPathProject.add_image` only warns if the thumbnail can't be created, and explains why an image can't be opened
 - the default Java heap limit is still 50% of the available memory, but now at most 16GB. See the configuration docs on how to change it
 
 ### Fixes
+- `update_roi` keeps the z-slice and timepoint of the object
 - `parent` returns the correct type for detections, and changes made to a parent are saved
 - `hierarchy.cells` and `hierarchy.tiles` are up to date after adding cells or tiles
 - objects accessed via `hierarchy.cells`, `hierarchy.tiles` or a slice can be modified, instead of raising an error after changing them

@@ -190,6 +190,7 @@ def test_images_attrs_methods_readonly(readonly_project):
         i.callmethod("is_changed")
         i.callmethod("is_readable")
         i.callmethod("read_region", (0, 0, 10, 10))
+        i.callmethod("to_label_image", (0, 0, 10, 10))
         i.callmethod("unload")
 
         # these need to be blocked
@@ -201,6 +202,8 @@ def test_images_attrs_methods_readonly(readonly_project):
         # methods that are not allowed
         with pytest.raises(IOError):
             i.callmethod("save")
+        with pytest.raises(IOError):
+            i.callmethod("add_label_image", '--placeholder--')
 
         assert not i.unused_public_interface()
 
