@@ -123,6 +123,14 @@ class _Compatibility:
             return self.version >= QuPathVersion("0.6.0")
 
     @cached_property
+    def supports_read_region(self) -> bool:
+        # ImageServer.readBufferedImage was replaced by .readRegion, and removed later
+        if self.version is None:
+            return False
+        else:
+            return bool(self.version >= QuPathVersion("0.4.0"))
+
+    @cached_property
     def supports_image_data_close(self) -> bool:
         # ImageData is AutoCloseable
         if self.version is None:
@@ -181,6 +189,7 @@ PathCellObject = JClass("qupath.lib.objects.PathCellObject")
 Point2 = JClass("qupath.lib.geom.Point2")
 ProjectIO = JClass('qupath.lib.projects.ProjectIO')
 Projects = JClass('qupath.lib.projects.Projects')
+RegionRequest = JClass("qupath.lib.regions.RegionRequest")
 ROI = JClass("qupath.lib.roi.interfaces.ROI")
 ROIs = JClass("qupath.lib.roi.ROIs")
 ServerTools = JClass('qupath.lib.images.servers.ServerTools')
@@ -205,6 +214,7 @@ IllegalArgumentException = JClass('java.lang.IllegalArgumentException')
 FileNotFoundException = JClass('java.io.FileNotFoundException')
 NoSuchFileException = JClass('java.nio.file.NoSuchFileException')
 RuntimeException = JClass('java.lang.RuntimeException')
+OutOfMemoryError = JClass("java.lang.OutOfMemoryError")
 
 
 def __getattr__(name):

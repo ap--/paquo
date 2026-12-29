@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- added `QuPathProjectImageEntry.read_region` to read image pixels as numpy arrays, and `channel_names`
 - added `parent` option to `add_annotation`, `add_detection`, `add_tile` and `add_cell` to add objects as children of other objects
 - added `QuPathPathObjectHierarchy.resolve_hierarchy` to set the parents of all objects based on their location
 - added a `children` property to all path objects
@@ -15,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - added `create_thumbnail` option to `QuPathProject.add_image`
 
 ### Changed
+- `numpy` is now a direct dependency. It was already installed with `shapely`
 - opening a missing or broken project explains what's wrong and how to fix it. Broken project files raise an `OSError`
 - `QuPathProject.add_image` only warns if the thumbnail can't be created, and explains why an image can't be opened
 - the default Java heap limit is still 50% of the available memory, but now at most 16GB. See the configuration docs on how to change it

@@ -223,6 +223,41 @@ If you need to modify many images, save and unload each one before moving on to 
             image.save()
             image.unload()
 
+Analyzing pixels in Python
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Use :meth:`paquo.images.QuPathProjectImageEntry.read_region` to read pixels as a `numpy` array with shape
+`(height, width, channels)`. Pixels are read with QuPath, so this works for all image formats that QuPath can open.
+
+.. code-block:: python
+
+    with QuPathProject('./my_new_project', mode='r') as qp:
+        image = qp.images[0]
+
+        # an overview of the image
+        overview = image.read_region(downsample=32)
+
+        # a region defined by x, y, width, height
+        region = image.read_region((1000, 2000, 512, 512))
+
+        for annotation in image.hierarchy.annotations:
+            # the bounding box of an annotation
+            pixels = image.read_region(annotation)
+            # with 100 pixels around it
+            pixels = image.read_region(annotation.roi.buffer(100))
+            # only some channels
+            print(image.channel_names)
+            pixels = image.read_region(annotation, channels=["DAPI", "FITC"])
+
+Combine this with `shapely` if you're only interested in some of the annotations:
+
+.. code-block:: python
+
+    from shapely.geometry import box
+
+    area = box(0, 0, 5000, 5000)
+    annotations = [a for a in image.hierarchy.annotations if a.roi.intersects(area)]
+
 Putting Detection Measurements into a Pandas DataFrame
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
