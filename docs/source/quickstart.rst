@@ -192,6 +192,21 @@ This will allow you to display extra data like this:
     :alt: Tile Overlay Example 05
 
 
+Working with many images
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+Images are loaded when you access them, and stay in memory until you're done with the project.
+If you need to modify many images, save and unload each one before moving on to the next:
+
+.. code-block:: python
+
+    with QuPathProject('./my_big_project', mode='r+') as qp:
+        for image in qp.images:
+            for detection in image.hierarchy.detections:
+                ...  # modify the detections
+            image.save()
+            image.unload()
+
 Putting Detection Measurements into a Pandas DataFrame
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

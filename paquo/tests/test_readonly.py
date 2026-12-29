@@ -189,6 +189,7 @@ def test_images_attrs_methods_readonly(readonly_project):
         # these do nothing
         i.callmethod("is_changed")
         i.callmethod("is_readable")
+        i.callmethod("unload")
 
         # these need to be blocked
         with pytest.raises(AttributeError):
