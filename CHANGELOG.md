@@ -9,8 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Added
 - added `QuPathProjectImageEntry.unload` to free the memory used by an image
+- added `create_thumbnail` option to `QuPathProject.add_image`
 
 ### Changed
+- `QuPathProject.add_image` only warns if the thumbnail can't be created, and explains why an image can't be opened
 - the default Java heap limit is still 50% of the available memory, but now at most 16GB. See the configuration docs on how to change it
 
 ### Fixes
