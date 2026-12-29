@@ -17,9 +17,53 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # DOWNLOAD THE TEST IMAGE ONCE, INSTEAD OF IN EVERY TEST JOB
+  test-data:
+    name: download test data
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: CMU-1-Small-Region.svs
+      IMAGE_MD5: 1ad6e35c9d17e4d85fb7e3143b328efe
+    steps:
+      - name: Restore test data cache
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: test-data
+          # the file never changes, update the md5 to replace it
+          key: test-data-CMU-1-Small-Region-1ad6e35c9d17e4d85fb7e3143b328efe
+      - name: Download test data
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          # same urls as in paquo/tests/conftest.py
+          URLS: >-
+            http://openslide.cs.cmu.edu/download/openslide-testdata/Aperio/
+            https://raw.githubusercontent.com/libvips/libvips/7a1eb7171dc6930fea1400634073d74295aa256b/test/test-suite/images/
+        run: |
+          mkdir -p test-data
+          for attempt in 1 2 3 4 5; do
+            for url in $URLS; do
+              if curl -fsSL --connect-timeout 10 --max-time 120 -o "test-data/$IMAGE" "$url$IMAGE"; then
+                exit 0
+              fi
+            done
+            sleep $((2 ** attempt))
+          done
+          exit 1
+      - name: Check test data
+        run: echo "$IMAGE_MD5  test-data/$IMAGE" | md5sum -c -
+      - name: Upload test data
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: test-data
+          path: test-data/
+          if-no-files-found: error
+          retention-days: 1
+
   # RUN PYTEST ON PAQUO SOURCE
   tests:
     name: pytest ${{ matrix.os }}::qp${{ matrix.qupath-version }}::py${{ matrix.python-version }}${{ matrix.resolution && format('::{0}', matrix.resolution) || '' }}
+    needs: test-data
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -98,6 +142,12 @@ jobs:
         run: |
           mkdir -p qupath/download qupath/apps
           python -m paquo get_qupath --install-path ./qupath/apps --download-path ./qupath/download "$QUPATH_VERSION" | grep -v "^#" | sed "s/^/PAQUO_QUPATH_DIR=/" >> "$GITHUB_ENV"
+      - name: Download test data
+        # the svs_small fixture uses files in this directory instead of downloading them
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: test-data
+          path: paquo/tests/data
       - name: Test with pytest
         run: pytest --cov=./paquo --cov-report=xml
       - name: Upload coverage to Codecov
